@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -49,6 +49,7 @@ import {
   AiInterpretationPanel,
   type AiReadingCardInput,
 } from "@/components/reading/AiInterpretationPanel";
+import { AssistSpreadPreviewMap } from "@/components/assist/AssistSpreadPreviewMap";
 import { soundEngine } from "@/lib/sound";
 
 export interface AssistReadingPanelProps {
@@ -66,6 +67,7 @@ export interface AssistReadingPanelProps {
   onQuestionChange: (question: string) => void;
   onToggleReversed: (uid: string) => void;
   onMoveCard: (uid: string, direction: -1 | 1) => void;
+  onSwapCards: (indexA: number, indexB: number) => void;
   onRemoveCard: (uid: string) => void;
   onRenameSlot: (uid: string, label: string) => void;
   onClearAll: () => void;
@@ -183,6 +185,7 @@ function AssistCardThumb({
       {activeSrc && !imageFailed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          key={activeSrc}
           src={activeSrc}
           alt={`${card.nameZh} (${card.nameEn})`}
           loading="lazy"
@@ -233,7 +236,7 @@ function AssistCardThumb({
       {reversed ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute right-1 bottom-1 rounded-md border border-rose-300/50 bg-black/75 px-1 py-0.5 text-[9px] leading-none font-semibold text-rose-200 backdrop-blur-sm"
+          className="pointer-events-none absolute right-1 bottom-1 rounded-md border border-rose-300/50 bg-black/85 px-1 py-0.5 text-[9px] leading-none font-semibold text-rose-200"
         >
           逆
         </span>
@@ -257,6 +260,7 @@ export function AssistReadingPanel({
   onQuestionChange,
   onToggleReversed,
   onMoveCard,
+  onSwapCards,
   onRemoveCard,
   onRenameSlot,
   onClearAll,
@@ -288,6 +292,33 @@ export function AssistReadingPanel({
 
   const [referenceExpanded, setReferenceExpanded] = useState<boolean>(true);
   const [showAllRefCards, setShowAllRefCards] = useState<boolean>(false);
+
+  const cardItemRefs = useRef<Record<string, HTMLElement | null>>({});
+  const [focusedCardUid, setFocusedCardUid] = useState<string | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleFocusCard = useCallback((uid: string) => {
+    setFocusedCardUid(uid);
+    cardItemRefs.current[uid]?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      setFocusedCardUid(null);
+      focusTimerRef.current = null;
+    }, 1600);
+  }, []);
 
   const resolvedCards = useMemo<ResolvedAssistCard[]>(() => {
     return selectedCards.flatMap((entry, index): ResolvedAssistCard[] => {
@@ -587,10 +618,31 @@ export function AssistReadingPanel({
           </div>
         </div>
 
+        {/* Visual Spatial Spread Preview Map (for preset spreads) */}
+        {activeSpread ? (
+          <div className="relative mt-4">
+            <AssistSpreadPreviewMap
+              spread={activeSpread}
+              selectedCards={selectedCards}
+              deck={deck}
+              soundEnabled={soundEnabled}
+              onSwapCards={onSwapCards}
+              onToggleReversed={onToggleReversed}
+              onQuickLookup={onQuickLookup}
+              onFocusCard={handleFocusCard}
+              onPickMoreCards={onBackToPicker}
+            />
+          </div>
+        ) : null}
+
         {/* Selected Cards Stage OR Empty State Guide */}
         <div className="relative mt-4">
           {resolvedCards.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--border-accent)]/60 bg-[var(--bg-base)]/40 px-4 py-7 text-center sm:px-6">
+            <div
+              className={`rounded-2xl border border-dashed border-[var(--border-accent)]/60 bg-[var(--bg-base)]/40 px-4 text-center sm:px-6 ${
+                activeSpread ? "py-5" : "py-7"
+              }`}
+            >
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]">
                 <Sparkles className="h-5 w-5" />
               </div>
@@ -603,30 +655,12 @@ export function AssistReadingPanel({
 
               <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-[var(--text-secondary)]">
                 {activeSpread
-                  ? `请按你在桌面上抽出的顺序，从牌库选入对应的 ${activeSpread.cardCount} 张实体牌，系统将自动填入以下牌位并生成离线速查与 AI 综合解读：`
+                  ? `请按桌面上抽出的顺序，从牌库选入对应的 ${activeSpread.cardCount} 张实体牌，系统将自动填入上方牌阵并生成离线速查与 AI 综合解读。`
                   : "不限张数与牌阵形态。将你用实体塔罗抽出的牌依次选入后，可自由填写每个位置的含义（如过去 / 现状 / 对方想法 / 障碍）并开启深度解读。"}
               </p>
 
-              {/* Preset spread slot preview pills */}
-              {activeSpread ? (
-                <div className="mx-auto mt-4 flex max-w-2xl flex-wrap items-center justify-center gap-1.5">
-                  {activeSpread.slots.map((slot) => (
-                    <span
-                      key={slot.index}
-                      title={slot.description}
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"
-                    >
-                      <span className="font-display font-semibold text-[var(--accent)]">
-                        {slot.index + 1}.
-                      </span>
-                      <span>{slot.labelZh}</span>
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-
               {onBackToPicker ? (
-                <div className="mt-5">
+                <div className={activeSpread ? "mt-4" : "mt-5"}>
                   <button
                     type="button"
                     onClick={() => {
@@ -651,15 +685,23 @@ export function AssistReadingPanel({
                       item;
                     const isFirst = index === 0;
                     const isLast = index === resolvedCards.length - 1;
+                    const isFocused = focusedCardUid === entry.uid;
 
                     return (
                       <motion.article
                         key={entry.uid}
+                        ref={(el) => {
+                          cardItemRefs.current[entry.uid] = el;
+                        }}
                         initial={{ opacity: 0, y: 10, scale: 0.98 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.95 }}
                         transition={{ duration: 0.2 }}
-                        className="flex flex-col justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 p-3 shadow-[0_6px_20px_rgba(0,0,0,0.12)] transition hover:border-[var(--border-accent)]"
+                        className={`flex flex-col justify-between gap-3 rounded-2xl border bg-[var(--bg-surface)]/75 p-3 shadow-[0_6px_20px_rgba(0,0,0,0.12)] transition ${
+                          isFocused
+                            ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/60"
+                            : "border-[var(--border-subtle)] hover:border-[var(--border-accent)]"
+                        }`}
                       >
                         {/* Top Content: Artwork Thumb + Slot Header + Card Identity */}
                         <div className="flex items-start gap-3">

@@ -289,6 +289,60 @@ export default function PhysicalAssistPage() {
     [prefs.soundEnabled, resetSavedSession]
   );
 
+  const handleSwapCards = useCallback(
+    (indexA: number, indexB: number) => {
+      const current = selectedCardsRef.current;
+      if (
+        indexA === indexB ||
+        indexA < 0 ||
+        indexB < 0 ||
+        indexA >= current.length ||
+        indexB >= current.length
+      ) {
+        return;
+      }
+
+      const nextCards = [...current];
+      const entryAtA = nextCards[indexA];
+      const entryAtB = nextCards[indexB];
+      if (!entryAtA || !entryAtB) return;
+
+      nextCards[indexA] = entryAtB;
+      nextCards[indexB] = entryAtA;
+
+      selectedCardsRef.current = nextCards;
+      setSelectedCards(nextCards);
+      resetSavedSession();
+
+      setQuickLookupTarget((prev) => {
+        if (!prev?.selectedUid) return prev;
+        if (prev.selectedUid === entryAtA.uid) {
+          return {
+            ...prev,
+            slotLabel: resolveSlotLabel(indexB, entryAtA, spreadIdRef.current),
+          };
+        }
+        if (prev.selectedUid === entryAtB.uid) {
+          return {
+            ...prev,
+            slotLabel: resolveSlotLabel(indexA, entryAtB, spreadIdRef.current),
+          };
+        }
+        return prev;
+      });
+
+      soundEngine.playCardDraw(prefs.soundEnabled);
+      if (
+        prefs.hapticsEnabled &&
+        typeof navigator !== "undefined" &&
+        "vibrate" in navigator
+      ) {
+        navigator.vibrate(8);
+      }
+    },
+    [prefs.hapticsEnabled, prefs.soundEnabled, resetSavedSession]
+  );
+
   const handleRenameSlot = useCallback((uid: string, label: string) => {
     const current = selectedCardsRef.current;
     const index = current.findIndex((item) => item.uid === uid);
@@ -794,6 +848,7 @@ export default function PhysicalAssistPage() {
               onQuestionChange={setQuestion}
               onToggleReversed={handleToggleCardReversed}
               onMoveCard={handleMoveCard}
+              onSwapCards={handleSwapCards}
               onRemoveCard={handleRemoveCard}
               onRenameSlot={handleRenameSlot}
               onClearAll={handleClearAll}
