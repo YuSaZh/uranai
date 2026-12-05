@@ -8,5 +8,7 @@ node_modules
 GEMINI.md
 scripts/deploy-sub01.sh
 README.md
+README.*.md
+docs/
 *.log
 .DS_Store
