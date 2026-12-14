@@ -23,7 +23,8 @@
   <img src="https://img.shields.io/badge/i18n-ZH_·_EN_·_JA-e0a4ff?style=flat-square&labelColor=181628" alt="三语支持 ZH / EN / JA" />
   <img src="https://img.shields.io/badge/Docker-Standalone-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=181628" alt="Docker Ready" />
   <img src="https://img.shields.io/badge/PWA-Mobile_First-3db88c?style=flat-square&labelColor=181628" alt="PWA Ready" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-e11d48?style=flat-square&labelColor=181628" alt="License: CC BY-NC-SA 4.0 (Non-Commercial)" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/Code-AGPL--3.0-f59e0b?style=flat-square&labelColor=181628" alt="Code License: AGPL-3.0" /></a>
+  <a href="./public/decks/mucha-hamster/LICENSE"><img src="https://img.shields.io/badge/Artwork-CC_BY--NC--SA_4.0-e11d48?style=flat-square&labelColor=181628" alt="Artwork License: CC BY-NC-SA 4.0 (Non-Commercial)" /></a>
 </p>
 
 <p>
@@ -322,9 +323,9 @@ uranai/
 
 ## 📜 开源协议与素材声明
 
-- **开源协议**：本项目代码与原创视觉素材采用 **[CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）](./LICENSE)** 协议开源。你可以自由地用于个人学习、体验、自部署与非商业二次分享（需保留署名并以相同协议共享），**严禁用于任何形式的商业用途**。
-- **Rider–Waite–Smith (1909)** 经典伟特塔罗原画属于公共领域作品（Public Domain）。
-- **Mucha Hamster Tarot（穆夏仓鼠塔罗）** 全套 78 张卡面与专属牌背为本项目定制视觉素材，同样受上述非商用协议保护。
+- **源代码协议（[GNU AGPL v3.0](./LICENSE)）**：本项目全部源代码采用 **GNU Affero General Public License v3.0** 开源。任何对本项目的修改、二次分发或通过网络提供服务（包括搭建对外访问网站），均须以相同协议完整公开对应源代码。
+- **原创画作协议（[CC BY-NC-SA 4.0](./public/decks/mucha-hamster/LICENSE)）**：**Mucha Hamster Tarot（穆夏仓鼠塔罗）** 全套 78 张卡面与专属双鼠星夜牌背为本项目原创定制视觉素材，采用 **署名-非商业性使用-相同方式共享 4.0（CC BY-NC-SA 4.0）** 协议——**严禁任何形式的商业用途**。
+- **公共领域素材**：**Rider–Waite–Smith (1909)** 经典伟特塔罗原画属于公共领域作品（Public Domain）。
 
 <div align="center">
   <br />

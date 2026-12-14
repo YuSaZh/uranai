@@ -23,7 +23,8 @@
   <img src="https://img.shields.io/badge/i18n-ZH_·_EN_·_JA-e0a4ff?style=flat-square&labelColor=181628" alt="Trilingual ZH / EN / JA" />
   <img src="https://img.shields.io/badge/Docker-Standalone-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=181628" alt="Docker Ready" />
   <img src="https://img.shields.io/badge/PWA-Mobile_First-3db88c?style=flat-square&labelColor=181628" alt="PWA Ready" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-e11d48?style=flat-square&labelColor=181628" alt="License: CC BY-NC-SA 4.0 (Non-Commercial)" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/Code-AGPL--3.0-f59e0b?style=flat-square&labelColor=181628" alt="Code License: AGPL-3.0" /></a>
+  <a href="./public/decks/mucha-hamster/LICENSE"><img src="https://img.shields.io/badge/Artwork-CC_BY--NC--SA_4.0-e11d48?style=flat-square&labelColor=181628" alt="Artwork License: CC BY-NC-SA 4.0 (Non-Commercial)" /></a>
 </p>
 
 <p>
@@ -322,9 +323,9 @@ Contributions from both **human developers and AI coding agents** are warmly wel
 
 ## 📜 License & Artwork Attribution
 
-- **License**: This project (source code and original artwork) is licensed under **[CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International)](./LICENSE)**. You are free to use, study, self-host, and share adaptations for personal and non-commercial purposes with attribution under the same license; **commercial use is strictly prohibited**.
-- **Rider–Waite–Smith (1909)** card illustrations are in the **Public Domain**.
-- **Mucha Hamster Tarot** 78-card artworks and custom double-hamster card back are original visual assets created for this project and covered by the same non-commercial license above.
+- **Source Code ([GNU AGPL v3.0](./LICENSE))**: All application source code is licensed under the **GNU Affero General Public License v3.0**. Any modification, redistribution, or network-hosted deployment (including SaaS or public web hosting) must disclose the complete corresponding source code under AGPL-3.0.
+- **Original Artwork ([CC BY-NC-SA 4.0](./public/decks/mucha-hamster/LICENSE))**: All 78 card illustrations and the custom double-hamster card back of **Mucha Hamster Tarot** are original visual assets licensed under **Attribution-NonCommercial-ShareAlike 4.0 International** — **commercial use is strictly prohibited**.
+- **Public Domain Artwork**: **Rider–Waite–Smith (1909)** card illustrations are in the **Public Domain**.
 
 <div align="center">
   <br />

@@ -23,7 +23,8 @@
   <img src="https://img.shields.io/badge/i18n-ZH_·_EN_·_JA-e0a4ff?style=flat-square&labelColor=181628" alt="3言語対応 ZH / EN / JA" />
   <img src="https://img.shields.io/badge/Docker-Standalone-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=181628" alt="Docker Ready" />
   <img src="https://img.shields.io/badge/PWA-Mobile_First-3db88c?style=flat-square&labelColor=181628" alt="PWA Ready" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-e11d48?style=flat-square&labelColor=181628" alt="License: CC BY-NC-SA 4.0 (Non-Commercial)" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/Code-AGPL--3.0-f59e0b?style=flat-square&labelColor=181628" alt="Code License: AGPL-3.0" /></a>
+  <a href="./public/decks/mucha-hamster/LICENSE"><img src="https://img.shields.io/badge/Artwork-CC_BY--NC--SA_4.0-e11d48?style=flat-square&labelColor=181628" alt="Artwork License: CC BY-NC-SA 4.0 (Non-Commercial)" /></a>
 </p>
 
 <p>
@@ -322,9 +323,9 @@ uranai/
 
 ## 📜 ライセンスと素材クレジット
 
-- **ライセンス**：本プロジェクトのソースコードおよびオリジナルビジュアル素材は **[CC BY-NC-SA 4.0（表示 - 非営利 - 継承 4.0 国際）](./LICENSE)** のもとで公開されています。個人利用・学習・セルフホスト・非営利での共有および改変（クレジット表記および同一ライセンス継承が必要）は自由ですが、**いかなる営利・商用利用も禁止されています**。
-- **Rider–Waite–Smith (1909)** の原画イラストはパブリックドメイン（Public Domain）作品です。
-- **Mucha Hamster Tarot（ミュシャ・ハムスタータロット）** の全 78 枚カードアートおよび専用裏面は本プロジェクト向けに制作されたオリジナルビジュアル素材であり、上記の非営利ライセンスが適用されます。
+- **ソースコード（[GNU AGPL v3.0](./LICENSE)）**：本プロジェクトのソースコードは **GNU Affero General Public License v3.0** のもとで公開されています。改変・再配布およびネットワーク経由でのサービス提供（Web 公開・ホスティングを含む）を行う場合は、同一ライセンスで対応する完全なソースコードの公開が必要です。
+- **オリジナル画作（[CC BY-NC-SA 4.0](./public/decks/mucha-hamster/LICENSE)）**：**Mucha Hamster Tarot（ミュシャ・ハムスタータロット）** の全 78 枚カードアートおよび専用裏面は本プロジェクト向けのオリジナル素材であり、**表示 - 非営利 - 継承 4.0 国際（CC BY-NC-SA 4.0）** が適用されます（**商用・営利利用は禁止**）。
+- **パブリックドメイン素材**：**Rider–Waite–Smith (1909)** の原画イラストはパブリックドメイン（Public Domain）作品です。
 
 <div align="center">
   <br />
