@@ -28,11 +28,23 @@ import {
   Globe,
   Download,
   Upload,
+  Plus,
+  BookOpen,
+  Trash2,
+  Wand2,
 } from "lucide-react";
 import { useUranai } from "@/context/UranaiProvider";
-import { THEMES } from "@/data/themes";
-import { DECKS, getCardImagePath } from "@/data/decks";
+import { getCardImagePath, getCardThumbPath } from "@/data/decks";
 import { TAROT_CARDS } from "@/data/tarot-cards";
+import { IS_STATIC_EXPORT, withBasePath } from "@/lib/base-path";
+import {
+  CORS_FRIENDLY_PROVIDERS,
+  testBrowserDirectConnection,
+} from "@/lib/ai-reading";
+import {
+  deleteCustomCloth,
+  deleteCustomDeck,
+} from "@/lib/custom-assets";
 import { soundEngine } from "@/lib/sound";
 import { getPoolCardIds } from "@/lib/deck-pool";
 import {
@@ -49,34 +61,28 @@ import {
   tr,
 } from "@/lib/i18n";
 import { ClothDetailControls } from "@/components/settings/ClothDetailControls";
+import {
+  CustomStudioModal,
+  type CustomStudioTab,
+} from "@/components/custom/CustomStudioModal";
 import { DeckPoolModal } from "@/components/tarot/DeckPoolModal";
 import {
   getGyroDiagnostics,
   requestGyroPermission,
   type GyroPermissionResult,
 } from "@/lib/gyroscope";
-import type { AiConfig } from "@/types/tarot";
+import type {
+  AiConfig,
+  CustomDeckId,
+  CustomThemeId,
+} from "@/types/tarot";
 
 const MODEL_PRESETS = [
   "gpt-4o-mini",
   "deepseek-chat",
   "gemini-2.5-flash",
-  "gpt-4.1-mini",
-];
-
-const ENDPOINT_PRESETS: Array<{ label: string; url: string; model: string }> = [
-  { label: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-  { label: "DeepSeek", url: "https://api.deepseek.com/v1", model: "deepseek-chat" },
-  {
-    label: "Gemini (OpenAI)",
-    url: "https://generativelanguage.googleapis.com/v1beta/openai",
-    model: "gemini-2.5-flash",
-  },
-  {
-    label: "OpenRouter",
-    url: "https://openrouter.ai/api/v1",
-    model: "openai/gpt-4o-mini",
-  },
+  "openai/gpt-4o-mini",
+  "Qwen/Qwen2.5-72B-Instruct",
 ];
 
 interface ToggleRowProps {
@@ -149,6 +155,10 @@ export default function SettingsPage() {
     prefs,
     theme,
     deck,
+    customDecks,
+    customCloths,
+    allDecks,
+    allThemes,
     aiConfig,
     readings,
     user,
@@ -161,6 +171,7 @@ export default function SettingsPage() {
     updateClothDetail,
     updateDeckPool,
     setAiConfig,
+    refreshCustomAssets,
     importReadings,
     signIn,
     signUp,
@@ -170,6 +181,8 @@ export default function SettingsPage() {
 
   const [showApiKey, setShowApiKey] = useState(false);
   const [deckPoolOpen, setDeckPoolOpen] = useState(false);
+  const [studioTab, setStudioTab] = useState<CustomStudioTab | null>(null);
+  const [deletingCustomId, setDeletingCustomId] = useState<string | null>(null);
   const [testingAi, setTestingAi] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
@@ -181,13 +194,17 @@ export default function SettingsPage() {
   } | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const effectiveAiMode: AiConfig["mode"] = IS_STATIC_EXPORT
+    ? "custom"
+    : aiConfig.mode;
+
   const localizedThemes = useMemo(
-    () => THEMES.map((t) => localizeTheme(t, locale)),
-    [locale]
+    () => allThemes.map((t) => localizeTheme(t, locale)),
+    [allThemes, locale]
   );
   const localizedDecks = useMemo(
-    () => DECKS.map((d) => localizeDeck(d, locale)),
-    [locale]
+    () => allDecks.map((d) => localizeDeck(d, locale)),
+    [allDecks, locale]
   );
   const poolSummary = useMemo(
     () => getDeckPoolSummary(prefs.deckPool, locale),
@@ -238,8 +255,36 @@ export default function SettingsPage() {
   } | null>(null);
 
   const updateAiField = <K extends keyof AiConfig>(key: K, value: AiConfig[K]) => {
-    setAiConfig({ ...aiConfig, [key]: value });
+    setAiConfig({
+      ...aiConfig,
+      ...(IS_STATIC_EXPORT ? { mode: "custom" as const } : {}),
+      [key]: value,
+    });
     setTestResult(null);
+  };
+
+  const handleDeleteCustomDeckQuick = async (id: CustomDeckId) => {
+    setDeletingCustomId(id);
+    try {
+      await deleteCustomDeck(id);
+      await refreshCustomAssets();
+      if (deck.id === id) setDeckId("rider-waite");
+      soundEngine.playHoverTick(prefs.soundEnabled);
+    } finally {
+      setDeletingCustomId(null);
+    }
+  };
+
+  const handleDeleteCustomClothQuick = async (id: CustomThemeId) => {
+    setDeletingCustomId(id);
+    try {
+      await deleteCustomCloth(id);
+      await refreshCustomAssets();
+      if (theme.id === id) setThemeId("celestial-velvet");
+      soundEngine.playHoverTick(prefs.soundEnabled);
+    } finally {
+      setDeletingCustomId(null);
+    }
   };
 
   const handleRequestGyro = async () => {
@@ -271,6 +316,22 @@ export default function SettingsPage() {
     setTestingAi(true);
     setTestResult(null);
     try {
+      if (IS_STATIC_EXPORT || effectiveAiMode === "custom") {
+        const result = await testBrowserDirectConnection(
+          {
+            baseUrl: aiConfig.baseUrl,
+            apiKey: aiConfig.apiKey,
+            model: aiConfig.model,
+          },
+          locale
+        );
+        if (result.ok) {
+          soundEngine.playChime(prefs.soundEnabled);
+        }
+        setTestResult(result);
+        return;
+      }
+
       const res = await fetch("/api/reading", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -580,25 +641,250 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {/* Section 1: Cloth & Theme Presets */}
-      <section className="uranai-glass rounded-3xl p-5 sm:p-6">
-        <div className="mb-4 flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]">
-            <Palette className="h-4 w-4" />
-          </span>
-          <div>
-            <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
-              {tr(locale, "占卜桌布与视觉主题", "Reading Cloth & Visual Themes", "占術クロスとビジュアルテーマ")}
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
+      {/* Section 0.5: Custom Deck & Cloth Upload Studio */}
+      <section
+        id="custom-studio"
+        className="uranai-glass gold-shimmer-border scroll-mt-24 rounded-3xl p-5 sm:p-6"
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]">
+              <Wand2 className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
+                {tr(
+                  locale,
+                  "自定义卡组与桌布工坊",
+                  "Custom Deck & Cloth Studio",
+                  "カスタムデッキ＆クロス工房"
+                )}
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                {tr(
+                  locale,
+                  "上传专属 .zip 塔罗卡组与占卜桌布图片，浏览器本地 WebP 优化并持久保存",
+                  "Upload personal .zip tarot decks and reading cloth images—WebP-optimized and stored locally in your browser.",
+                  "独自の.zipタロットデッキやクロス画像を登録可能。ブラウザ内でWebP最適化してローカル保存します。"
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 font-medium text-[var(--accent-strong)]">
               {tr(
                 locale,
-                "5 款专属织物与光影氛围，轻触即刻流转全局视觉",
-                "5 signature fabrics & lighting atmospheres—tap to transform the entire sanctuary.",
-                "5種類の専用クロスと光影テーマ。タップで画面全体の雰囲気を切り替えられます。"
+                `${customDecks.length} 套自定义卡组`,
+                `${customDecks.length} Custom Deck${customDecks.length === 1 ? "" : "s"}`,
+                `カスタムデッキ ${customDecks.length}`
               )}
-            </p>
+            </span>
+            <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-2.5 py-0.5 text-[var(--text-secondary)]">
+              {tr(
+                locale,
+                `${customCloths.length} 款自定义桌布`,
+                `${customCloths.length} Custom Cloth${customCloths.length === 1 ? "" : "s"}`,
+                `カスタムクロス ${customCloths.length}`
+              )}
+            </span>
           </div>
+        </div>
+
+        {/* Studio Launch Buttons */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <button
+            type="button"
+            data-testid="settings-open-studio-deck"
+            onClick={() => {
+              soundEngine.playHoverTick(prefs.soundEnabled);
+              setStudioTab("deck");
+            }}
+            className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_20px_var(--cloth-glow)] transition hover:brightness-110 active:scale-[0.99]"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            {tr(locale, "上传自定义卡组", "Upload Custom Deck", "カスタムデッキを追加")}
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-open-studio-cloth"
+            onClick={() => {
+              soundEngine.playHoverTick(prefs.soundEnabled);
+              setStudioTab("cloth");
+            }}
+            className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--border-accent)] bg-[var(--accent-soft)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-[0.99]"
+          >
+            <Palette className="h-3.5 w-3.5" />
+            {tr(locale, "上传自定义桌布", "Upload Custom Cloth", "カスタムクロスを追加")}
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-open-studio-spec"
+            onClick={() => {
+              soundEngine.playHoverTick(prefs.soundEnabled);
+              setStudioTab("spec");
+            }}
+            className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-[0.99]"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[var(--accent)]" />
+            {tr(locale, "查看上传规范", "View Upload Guide", "アップロード仕様を見る")}
+          </button>
+        </div>
+
+        {/* Quick Use / Delete Chips for Uploaded Custom Assets */}
+        {(customDecks.length > 0 || customCloths.length > 0) && (
+          <div className="mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-3.5">
+            {customDecks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                  {tr(locale, "我的卡组：", "My Decks:", "マイデッキ：")}
+                </span>
+                {customDecks.map((item) => {
+                  const active = item.id === deck.id;
+                  return (
+                    <span
+                      key={item.id}
+                      className={`inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-3 text-xs ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playCardFlip(prefs.soundEnabled);
+                          setDeckId(item.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 font-medium hover:text-[var(--text-primary)]"
+                      >
+                        <Layers className="h-3 w-3 text-[var(--accent)]" />
+                        <span className="max-w-[9rem] truncate">{item.nameZh}</span>
+                        <span className="text-[10px] opacity-75">
+                          {item.availableSlugs?.length ?? 0}/78
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingCustomId === item.id}
+                        onClick={() =>
+                          void handleDeleteCustomDeckQuick(item.id as CustomDeckId)
+                        }
+                        aria-label={tr(
+                          locale,
+                          `删除卡组 ${item.nameZh}`,
+                          `Delete deck ${item.nameZh}`,
+                          `デッキ ${item.nameZh} を削除`
+                        )}
+                        className="ml-0.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-rose-500/20 hover:text-rose-300"
+                      >
+                        {deletingCustomId === item.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3 w-3" />
+                        )}
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            {customCloths.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                  {tr(locale, "我的桌布：", "My Cloths:", "マイクロス：")}
+                </span>
+                {customCloths.map((item) => {
+                  const active = item.id === theme.id;
+                  return (
+                    <span
+                      key={item.id}
+                      className={`inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-3 text-xs ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playHoverTick(prefs.soundEnabled);
+                          setThemeId(item.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 font-medium hover:text-[var(--text-primary)]"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-white/30"
+                          style={{ backgroundColor: item.swatches[2] }}
+                        />
+                        <span className="max-w-[9rem] truncate">{item.nameZh}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingCustomId === item.id}
+                        onClick={() =>
+                          void handleDeleteCustomClothQuick(
+                            item.id as CustomThemeId
+                          )
+                        }
+                        aria-label={tr(
+                          locale,
+                          `删除桌布 ${item.nameZh}`,
+                          `Delete cloth ${item.nameZh}`,
+                          `クロス ${item.nameZh} を削除`
+                        )}
+                        className="ml-0.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-rose-500/20 hover:text-rose-300"
+                      >
+                        {deletingCustomId === item.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3 w-3" />
+                        )}
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Section 1: Cloth & Theme Presets */}
+      <section className="uranai-glass rounded-3xl p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]">
+              <Palette className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
+                {tr(locale, "占卜桌布与视觉主题", "Reading Cloth & Visual Themes", "占術クロスとビジュアルテーマ")}
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                {tr(
+                  locale,
+                  `${localizedThemes.length} 款专属织物与光影氛围，轻触即刻流转全局视觉`,
+                  `${localizedThemes.length} signature fabrics & lighting atmospheres—tap to transform the entire sanctuary.`,
+                  `${localizedThemes.length}種類の専用クロスと光影テーマ。タップで画面全体の雰囲気を切り替えられます。`
+                )}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playHoverTick(prefs.soundEnabled);
+              setStudioTab("cloth");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {tr(locale, "上传桌布", "Add Cloth", "クロス追加")}
+          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -618,12 +904,30 @@ export default function SettingsPage() {
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 hover:border-[var(--border-accent)]"
                 }`}
               >
-                {/* Cloth fabric preview swatch banner */}
+                {/* Cloth fabric preview swatch banner (with custom image thumbnail when available) */}
                 <div
                   className="relative mb-3 h-14 w-full overflow-hidden rounded-xl border border-white/15"
                   style={{ background: preset.cssVars["--cloth-gradient"] }}
                 >
-                  <div className="absolute inset-0 flex items-center justify-between px-3">
+                  {preset.isCustom && preset.customBackgroundImage && (
+                    <>
+                      <img
+                        src={preset.customBackgroundImage}
+                        alt={preset.nameZh}
+                        className="absolute inset-0 h-full w-full object-cover"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0"
+                        style={{
+                          backgroundColor: preset.isLight
+                            ? `rgba(248,243,232,${(preset.customOverlayOpacity ?? 40) / 150})`
+                            : `rgba(6,7,14,${(preset.customOverlayOpacity ?? 40) / 140})`,
+                        }}
+                      />
+                    </>
+                  )}
+                  <div className="relative z-10 flex h-full items-center justify-between px-3">
                     <div className="flex items-center -space-x-1.5">
                       {preset.swatches.map((hex, idx) => (
                         <span
@@ -633,19 +937,26 @@ export default function SettingsPage() {
                         />
                       ))}
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-black/35 px-2 py-0.5 text-[10px] text-white/90 backdrop-blur-sm">
-                      {preset.isLight ? (
-                        <>
-                          <Sun className="h-2.5 w-2.5" />
-                          {tr(locale, "日间", "Daylight", "昼光")}
-                        </>
-                      ) : (
-                        <>
-                          <Moon className="h-2.5 w-2.5" />
-                          {tr(locale, "夜色", "Nocturne", "夜色")}
-                        </>
+                    <div className="flex items-center gap-1">
+                      {preset.isCustom && (
+                        <span className="rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-[#f5df94] backdrop-blur-sm">
+                          {tr(locale, "自定义", "Custom", "カスタム")}
+                        </span>
                       )}
-                    </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-black/35 px-2 py-0.5 text-[10px] text-white/90 backdrop-blur-sm">
+                        {preset.isLight ? (
+                          <>
+                            <Sun className="h-2.5 w-2.5" />
+                            {tr(locale, "日间", "Daylight", "昼光")}
+                          </>
+                        ) : (
+                          <>
+                            <Moon className="h-2.5 w-2.5" />
+                            {tr(locale, "夜色", "Nocturne", "夜色")}
+                          </>
+                        )}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -712,31 +1023,56 @@ export default function SettingsPage() {
 
       {/* Section 2: Tarot Deck Selection */}
       <section className="uranai-glass rounded-3xl p-5 sm:p-6">
-        <div className="mb-4 flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]">
-            <Layers className="h-4 w-4" />
-          </span>
-          <div>
-            <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
-              {tr(locale, "塔罗卡组选择", "Tarot Deck Selection", "タロットデッキ選択")}
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              {tr(
-                locale,
-                "数据驱动式卡组体系，随时切换整套卡面画风与牌背纹章",
-                "Switch full card artwork styles and custom card backs across all modes.",
-                "すべてのモードで使用するカードのアートワークと専用裏面をいつでも切り替えられます。"
-              )}
-            </p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]">
+              <Layers className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
+                {tr(locale, "塔罗卡组选择", "Tarot Deck Selection", "タロットデッキ選択")}
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                {tr(
+                  locale,
+                  "数据驱动式卡组体系，随时切换内置典藏与自定义上传卡组",
+                  "Switch full card artwork styles and custom card backs across all modes.",
+                  "すべてのモードで使用するカードのアートワークと専用裏面をいつでも切り替えられます。"
+                )}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playHoverTick(prefs.soundEnabled);
+              setStudioTab("deck");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {tr(locale, "上传卡组", "Add Deck", "デッキ追加")}
+          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {localizedDecks.map((item) => {
             const active = item.id === deck.id;
-            const sampleSlugs = ["00-the-fool", "02-the-high-priestess", "19-the-sun"];
+            const defaultSlugs = ["00-the-fool", "02-the-high-priestess", "19-the-sun"];
+            const sampleSlugs =
+              item.isCustom && item.availableSlugs && item.availableSlugs.length > 0
+                ? [
+                    ...item.availableSlugs.slice(0, 3),
+                    ...defaultSlugs.filter(
+                      (s) => !item.availableSlugs?.includes(s)
+                    ),
+                  ].slice(0, 3)
+                : defaultSlugs;
             const previewUrls = sampleSlugs.map(
-              (slug) => getCardImagePath(item.id, slug) || `/decks/rws/${slug}.webp`
+              (slug) =>
+                getCardThumbPath(item.id, slug) ||
+                getCardImagePath(item.id, slug) ||
+                withBasePath(`/decks/rws/${slug}.webp`)
             );
 
             return (
@@ -758,12 +1094,15 @@ export default function SettingsPage() {
                   <div className="relative flex h-24 items-center pl-2">
                     {previewUrls.map((url, idx) => (
                       <div
-                        key={url}
+                        key={`${item.id}-${idx}`}
                         className={`relative h-[86px] ${item.aspectClass} overflow-hidden rounded-lg border border-[var(--border-accent)] bg-black/30 shadow-lg transition-transform duration-300 group-hover:-translate-y-1`}
                         style={{
                           marginLeft: idx === 0 ? 0 : -16,
                           transform: `rotate(${(idx - 1) * 7}deg)`,
                           zIndex: idx + 1,
+                          ...(item.aspectRatio
+                            ? { aspectRatio: String(item.aspectRatio) }
+                            : {}),
                         }}
                       >
                         <img
@@ -780,6 +1119,9 @@ export default function SettingsPage() {
                           marginLeft: -16,
                           transform: "rotate(12deg)",
                           zIndex: 4,
+                          ...(item.aspectRatio
+                            ? { aspectRatio: String(item.aspectRatio) }
+                            : {}),
                         }}
                       >
                         <img
@@ -807,12 +1149,17 @@ export default function SettingsPage() {
                     <span className="font-display text-base font-semibold text-[var(--text-primary)]">
                       {item.nameZh}
                     </span>
+                    {item.isCustom && (
+                      <span className="rounded-full border border-[var(--accent)]/60 bg-[var(--accent)]/20 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
+                        {tr(locale, "自定义", "Custom", "カスタム")}
+                      </span>
+                    )}
                     <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
                       {item.badge}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[var(--accent)]">
-                    {locale === "en"
+                    {locale === "en" || item.isCustom
                       ? item.subtitle
                       : `${item.nameEn} · ${item.subtitle}`}
                   </p>
@@ -1042,106 +1389,157 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Mode Radio Cards */}
-        <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => updateAiField("mode", "server")}
-            className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
-              aiConfig.mode === "server"
-                ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-accent)]"
-            }`}
+        {/* Mode Radio Cards or Static Browser-Direct Mode Banner */}
+        {IS_STATIC_EXPORT ? (
+          <div
+            data-testid="static-browser-direct-banner"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-accent)] bg-[var(--accent-soft)] p-3.5"
           >
-            <span
-              className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                aiConfig.mode === "server"
-                  ? "border-[var(--accent)] bg-[var(--accent)]"
-                  : "border-[var(--border-accent)]"
-              }`}
-            >
-              {aiConfig.mode === "server" && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-contrast)]" />
-              )}
-            </span>
-            <div>
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {tr(locale, "服务端默认接口", "Server Default Endpoint", "サーバー既定エンドポイント")}
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-[var(--accent)]/60 bg-[var(--accent)]/20 px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
+                  {tr(
+                    locale,
+                    "静态站点 / GitHub Pages 浏览器直连模式",
+                    "Static / GitHub Pages Browser-Direct Mode",
+                    "静的サイト / GitHub Pages ブラウザ直結モード"
+                  )}
+                </span>
               </div>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 {tr(
                   locale,
-                  "使用部署服务器环境变量中配置的统一 AI 密钥与模型。",
-                  "Use the shared AI API key and model configured on the server.",
-                  "サーバー環境変数に設定された共有APIキーとモデルを使用します。"
+                  "当前部署为纯静态页面，AI 解读将由浏览器直接流式请求你配置的 OpenAI 兼容接口（密钥仅存本地）。",
+                  "Running as a static build—AI readings stream directly from your browser to your configured OpenAI-compatible provider (key stays local).",
+                  "静的サイトとして動作中のため、AIリーディングはブラウザから設定したOpenAI互換APIへ直接ストリーミング接続します（キーは端末内保存）。"
                 )}
               </p>
             </div>
-          </button>
+          </div>
+        ) : (
+          <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => updateAiField("mode", "server")}
+              className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
+                effectiveAiMode === "server"
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-accent)]"
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                  effectiveAiMode === "server"
+                    ? "border-[var(--accent)] bg-[var(--accent)]"
+                    : "border-[var(--border-accent)]"
+                }`}
+              >
+                {effectiveAiMode === "server" && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-contrast)]" />
+                )}
+              </span>
+              <div>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  {tr(locale, "服务端默认接口", "Server Default Endpoint", "サーバー既定エンドポイント")}
+                </div>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  {tr(
+                    locale,
+                    "使用部署服务器环境变量中配置的统一 AI 密钥与模型。",
+                    "Use the shared AI API key and model configured on the server.",
+                    "サーバー環境変数に設定された共有APIキーとモデルを使用します。"
+                  )}
+                </p>
+              </div>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => updateAiField("mode", "custom")}
-            className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
-              aiConfig.mode === "custom"
-                ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-accent)]"
-            }`}
-          >
-            <span
-              className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                aiConfig.mode === "custom"
-                  ? "border-[var(--accent)] bg-[var(--accent)]"
-                  : "border-[var(--border-accent)]"
+            <button
+              type="button"
+              onClick={() => updateAiField("mode", "custom")}
+              className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
+                effectiveAiMode === "custom"
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-accent)]"
               }`}
             >
-              {aiConfig.mode === "custom" && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-contrast)]" />
-              )}
-            </span>
-            <div>
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {tr(locale, "自定义 OpenAI 兼容 API", "Custom OpenAI-Compatible API", "カスタム OpenAI互換 API")}
-              </div>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                {tr(
-                  locale,
-                  "密钥仅存于本地浏览器，请求时直连你指定的模型服务。",
-                  "Your API key stays in local browser storage and connects to your chosen provider.",
-                  "APIキーはこのブラウザ内にのみ保存され、指定したモデルプロバイダーへ直接接続します。"
+              <span
+                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                  effectiveAiMode === "custom"
+                    ? "border-[var(--accent)] bg-[var(--accent)]"
+                    : "border-[var(--border-accent)]"
+                }`}
+              >
+                {effectiveAiMode === "custom" && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-contrast)]" />
                 )}
-              </p>
-            </div>
-          </button>
-        </div>
+              </span>
+              <div>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  {tr(locale, "自定义浏览器直连 API", "Custom Browser-Direct API", "カスタム ブラウザ直結 API")}
+                </div>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  {tr(
+                    locale,
+                    "密钥仅存于本地浏览器，请求时直连你指定的 CORS 兼容模型服务。",
+                    "Your API key stays in local browser storage and streams directly to your chosen CORS-friendly provider.",
+                    "APIキーはこのブラウザ内にのみ保存され、CORS対応モデルプロバイダーへ直接ストリーミング接続します。"
+                  )}
+                </p>
+              </div>
+            </button>
+          </div>
+        )}
 
         {/* Custom AI Inputs */}
-        {aiConfig.mode === "custom" && (
+        {effectiveAiMode === "custom" && (
           <div className="mb-4 space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/65 p-4">
-            {/* Quick provider fill */}
+            {/* Quick CORS-Friendly Provider Presets */}
             <div className="space-y-1.5">
               <span className="text-xs font-medium text-[var(--text-muted)]">
-                {tr(locale, "常用接口快捷填充", "Quick Provider Presets", "主要プロバイダー簡単入力")}
+                {tr(
+                  locale,
+                  "一键填充推荐浏览器直连服务商（支持 CORS）",
+                  "1-Click CORS-Friendly Provider Presets",
+                  "ブラウザ直結対応プロバイダー（CORS対応・ワンクリック入力）"
+                )}
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {ENDPOINT_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() =>
-                      setAiConfig({
-                        ...aiConfig,
-                        mode: "custom",
-                        baseUrl: preset.url,
-                        model: preset.model,
-                      })
-                    }
-                    className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 px-2.5 py-1 text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+                {CORS_FRIENDLY_PROVIDERS.map((preset) => {
+                  const selected =
+                    aiConfig.baseUrl.replace(/\/+$/, "") ===
+                    preset.baseUrl.replace(/\/+$/, "");
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setAiConfig({
+                          ...aiConfig,
+                          mode: "custom",
+                          baseUrl: preset.baseUrl,
+                          model: preset.defaultModel,
+                        });
+                        setTestResult(null);
+                      }}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        selected
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 text-[var(--text-secondary)] hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  );
+                })}
               </div>
+              <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                {tr(
+                  locale,
+                  "提示：浏览器直连需要目标接口允许跨域（CORS）。上述 OpenRouter、DeepSeek、硅基流动、Gemini 与 Groq 均支持浏览器直连。",
+                  "Tip: Browser-direct requests require CORS support on the provider endpoint. OpenRouter, DeepSeek, SiliconFlow, Gemini, and Groq above work directly from the browser.",
+                  "ヒント：ブラウザ直結にはCORS対応エンドポイントが必要です。上記の OpenRouter・DeepSeek・SiliconFlow・Gemini・Groq はブラウザから直接接続できます。"
+                )}
+              </p>
             </div>
 
             <div className="space-y-1.5">
@@ -1551,6 +1949,12 @@ export default function SettingsPage() {
         soundEnabled={prefs.soundEnabled}
         onApply={updateDeckPool}
         onClose={() => setDeckPoolOpen(false)}
+      />
+
+      <CustomStudioModal
+        open={studioTab !== null}
+        initialTab={studioTab ?? "deck"}
+        onClose={() => setStudioTab(null)}
       />
     </div>
   );

@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { useUranai } from "@/context/UranaiProvider";
 import { tr } from "@/lib/i18n";
+import { IS_STATIC_EXPORT } from "@/lib/base-path";
+import { AiReadingError, streamBrowserDirectReading } from "@/lib/ai-reading";
 
 export interface AiReadingCardInput {
   slotLabel: string;
@@ -339,8 +341,31 @@ export function AiInterpretationPanel({
     }
   }, [content]);
 
+  const hasCustomApiKey = Boolean(customAi?.apiKey?.trim());
+  const useBrowserDirect = IS_STATIC_EXPORT || customAi?.mode === "custom";
+
   const handleGenerate = useCallback(async () => {
     if (disabled || cards.length === 0) return;
+
+    if (useBrowserDirect && !hasCustomApiKey) {
+      setNoApiKey(true);
+      setErrorMessage(
+        IS_STATIC_EXPORT
+          ? tr(
+              locale,
+              "当前为纯静态（GitHub Pages）版本，AI 解读由浏览器直连你的 OpenAI 兼容接口完成（密钥仅保存在本地浏览器）。请前往「设置」填入支持浏览器直连的 API Key（推荐 OpenRouter / DeepSeek / SiliconFlow / Gemini / Groq）。",
+              "This static edition streams AI readings directly from your browser using your own API key (stored locally in your browser only). Visit Settings to configure a CORS-friendly key (OpenRouter, DeepSeek, SiliconFlow, Gemini, or Groq).",
+              "現在の静的版では、ブラウザから AI API へ直接接続してリーディングを生成します（API キーはお使いのブラウザのみに保存されます）。「設定」画面で OpenRouter・DeepSeek・SiliconFlow・Gemini・Groq などのキーをご入力ください。"
+            )
+          : tr(
+              locale,
+              "你已选择「自定义 API」模式，但尚未填写 API Key。请前往「设置」填写你的浏览器本地密钥，或切换回服务器代理模式。",
+              "Custom API mode is enabled, but no API key is saved yet. Visit Settings to enter your browser-local API key or switch back to Server Proxy mode.",
+              "カスタム API モードが選択されていますが、API キーが未入力です。「設定」画面でローカル API キーを入力するか、サーバープロキシモードへ切り替えてください。"
+            )
+      );
+      return;
+    }
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -355,6 +380,36 @@ export function AiInterpretationPanel({
     let accumulated = "";
 
     try {
+      if (useBrowserDirect) {
+        const finalText = await streamBrowserDirectReading({
+          payload: {
+            mode,
+            question,
+            category,
+            spreadName,
+            cards,
+            locale,
+          },
+          config: {
+            baseUrl: customAi?.baseUrl || "",
+            apiKey: customAi?.apiKey || "",
+            model: customAi?.model || "",
+          },
+          signal: controller.signal,
+          onDelta: (chunk) => {
+            accumulated += chunk;
+            setContent(accumulated);
+          },
+        });
+
+        const trimmed = (finalText || accumulated).trim();
+        if (trimmed) {
+          setContent(trimmed);
+          onInterpretationComplete?.(trimmed);
+        }
+        return;
+      }
+
       const response = await fetch("/api/reading", {
         method: "POST",
         headers: {
@@ -464,11 +519,17 @@ export function AiInterpretationPanel({
         onInterpretationComplete?.(accumulated.trim());
       }
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
+      if (
+        (err instanceof DOMException && err.name === "AbortError") ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
         if (accumulated.trim()) {
           onInterpretationComplete?.(accumulated.trim());
         }
         return;
+      }
+      if (err instanceof AiReadingError && err.code === "NO_API_KEY") {
+        setNoApiKey(true);
       }
       setErrorMessage(
         err instanceof Error
@@ -490,11 +551,13 @@ export function AiInterpretationPanel({
     category,
     customAi,
     disabled,
+    hasCustomApiKey,
     locale,
     mode,
     onInterpretationComplete,
     question,
     spreadName,
+    useBrowserDirect,
   ]);
 
   const hasContent = content.trim().length > 0;
@@ -613,6 +676,32 @@ export function AiInterpretationPanel({
           ✦ {disabledHint}
         </p>
       )}
+
+      {/* Static export friendly notice when no browser-local API key is set yet */}
+      {IS_STATIC_EXPORT &&
+        !hasCustomApiKey &&
+        !hasContent &&
+        !noApiKey &&
+        !disabled &&
+        !streaming && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--uranai-border)] bg-[var(--uranai-accent-soft)]/45 px-3.5 py-2.5 text-xs text-[var(--uranai-text-muted)]">
+            <span className="flex items-center gap-2">
+              <KeyRound className="h-3.5 w-3.5 shrink-0 text-[var(--uranai-accent)]" />
+              {tr(
+                locale,
+                "静态模式支持浏览器直连 AI 解读，先在设置中填写本地 API Key 即可使用。",
+                "Static mode streams AI readings directly from your browser—add a local API key in Settings to begin.",
+                "静的版ではブラウザ直結で AI 鑑定を行います。設定でローカル API キーを登録してご利用ください。"
+              )}
+            </span>
+            <Link
+              href="/settings#ai-config"
+              className="whitespace-nowrap font-medium text-[var(--uranai-accent)] underline underline-offset-4 transition hover:brightness-110"
+            >
+              {tr(locale, "前往设置 →", "Open Settings →", "設定を開く →")}
+            </Link>
+          </div>
+        )}
 
       {/* No API Key inline golden prompt */}
       {noApiKey && (

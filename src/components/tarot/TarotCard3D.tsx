@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import type { DeckId, Locale, TarotCard, ThemeId } from "@/types/tarot";
 import { useUranai } from "@/context/UranaiProvider";
-import { getCardImagePath, getDeckById } from "@/data/decks";
+import { getCardImagePath, getCardThumbPath, getDeckById } from "@/data/decks";
 import { getThemeById } from "@/data/themes";
 import { useCardTilt } from "@/lib/gyroscope";
 import {
@@ -97,12 +97,6 @@ let cachedLinenNoiseUri: string | null | undefined = undefined;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
-}
-
-function toCardThumbPath(imagePath: string): string {
-  const lastSlash = imagePath.lastIndexOf("/");
-  if (lastSlash === -1) return imagePath;
-  return `${imagePath.slice(0, lastSlash)}/thumbs/${imagePath.slice(lastSlash + 1)}`;
 }
 
 /**
@@ -199,7 +193,7 @@ export const TarotCard3D = memo(function TarotCard3D({
   onClick,
   className = "",
 }: TarotCard3DProps) {
-  const { locale: contextLocale } = useUranai();
+  const { locale: contextLocale, allDecks, allThemes } = useUranai();
   const locale = localeProp ?? contextLocale;
   const localizedCard = useMemo(
     () => localizeCard(card, locale),
@@ -216,8 +210,14 @@ export const TarotCard3D = memo(function TarotCard3D({
   const reversedLabel = tr(locale, "逆位", "Reversed", "逆位置");
   const uprightLabel = tr(locale, "正位", "Upright", "正位置");
 
-  const theme = getThemeById(themeId);
-  const deck = getDeckById(deckId);
+  const theme = useMemo(
+    () => allThemes.find((item) => item.id === themeId) ?? getThemeById(themeId),
+    [allThemes, themeId]
+  );
+  const deck = useMemo(
+    () => allDecks.find((item) => item.id === deckId) ?? getDeckById(deckId),
+    [allDecks, deckId]
+  );
   const fullImagePath = getCardImagePath(deckId, card.slug);
 
   const isFreeOrbit = freeOrbit !== undefined;
@@ -230,10 +230,11 @@ export const TarotCard3D = memo(function TarotCard3D({
 
   const preferThumb =
     !isFreeOrbit && (size === "xs" || size === "sm" || size === "md");
-  const thumbImagePath =
-    preferThumb && fullImagePath ? toCardThumbPath(fullImagePath) : null;
+  const thumbImagePath = preferThumb
+    ? getCardThumbPath(deckId, card.slug)
+    : null;
 
-  const imgKey = `${deckId}:${card.slug}:${preferThumb ? 1 : 0}`;
+  const imgKey = `${deckId}:${card.slug}:${preferThumb ? 1 : 0}:${fullImagePath ?? ""}:${thumbImagePath ?? ""}`;
   // 0 = primary (thumb when preferThumb, else full), 1 = full fallback, 2 = art fallback
   const [imgStageState, setImgStageState] = useState<{
     key: string;

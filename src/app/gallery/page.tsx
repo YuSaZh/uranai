@@ -1,11 +1,10 @@
 "use client";
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Sparkles, Layers, Eye, Check } from "lucide-react";
+import { Search, Sparkles, Layers, Eye, Check, Plus } from "lucide-react";
 import { useUranai } from "@/context/UranaiProvider";
 import { TAROT_CARDS } from "@/data/tarot-cards";
 import {
-  DECKS,
   MUCHA_AVAILABLE_SLUGS,
   getCardImagePath,
   getCardThumbPath,
@@ -22,6 +21,7 @@ import {
 } from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import { CardInspectorModal } from "@/components/tarot/CardInspectorModal";
+import { CustomStudioModal } from "@/components/custom/CustomStudioModal";
 import type { DeckDefinition, SuitType, TarotCard } from "@/types/tarot";
 
 type SuitFilter = "all" | SuitType;
@@ -66,13 +66,18 @@ const GalleryCardTile = memo(function GalleryCardTile({
   const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
+  const isBlobOrDataUrl = (url: string | null) =>
+    Boolean(url && (url.startsWith("blob:") || url.startsWith("data:")));
+
   const activeSrc =
     stage === "thumb"
       ? thumbSrc
       : stage === "full"
         ? fullSrc
         : stage === "retry" && fullSrc
-          ? `${fullSrc}?r=1`
+          ? isBlobOrDataUrl(fullSrc)
+            ? fullSrc
+            : `${fullSrc}?r=1`
           : null;
 
   useEffect(() => {
@@ -86,7 +91,7 @@ const GalleryCardTile = memo(function GalleryCardTile({
     setLoaded(false);
     if (stage === "thumb" && fullSrc && fullSrc !== thumbSrc) {
       setStage("full");
-    } else if (stage === "full" && fullSrc) {
+    } else if (stage === "full" && fullSrc && !isBlobOrDataUrl(fullSrc)) {
       setStage("retry");
     } else {
       setStage("crest");
@@ -95,6 +100,9 @@ const GalleryCardTile = memo(function GalleryCardTile({
 
   const isMuchaPublished =
     deck.id === "mucha-hamster" && MUCHA_AVAILABLE_SLUGS.has(card.slug);
+  const isCustomFace =
+    Boolean(deck.isCustom) &&
+    Boolean(deck.availableSlugs?.includes(card.slug));
   const suitSymbol = SUIT_SYMBOLS[card.suit];
   const displayName = getCardDisplayName(card, locale);
   const secondaryName = getCardSecondaryName(card, locale);
@@ -108,6 +116,11 @@ const GalleryCardTile = memo(function GalleryCardTile({
       {/* Fluid Card Frame (uses 350w/360w WebP thumbnail to keep iOS Safari VRAM ~80% lower) */}
       <div
         className={`relative ${deck.aspectClass} w-full overflow-hidden rounded-xl border border-[var(--border-accent)] bg-[#14111c] shadow-inner`}
+        style={
+          deck.aspectRatio
+            ? { aspectRatio: String(deck.aspectRatio) }
+            : undefined
+        }
       >
         {activeSrc ? (
           <>
@@ -173,10 +186,15 @@ const GalleryCardTile = memo(function GalleryCardTile({
           className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/15 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
         />
 
-        {/* Published Mucha Artwork Badge (solid translucent fill — zero per-card backdrop-filter) */}
+        {/* Published Mucha / Custom Artwork Badge (solid translucent fill — zero per-card backdrop-filter) */}
         {isMuchaPublished && (
           <span className="absolute top-2 right-2 inline-flex items-center gap-0.5 rounded-full border border-[#f0d27a]/65 bg-black/78 px-2 py-0.5 text-[9px] font-medium text-[#f5df94]">
             {tr(locale, "✦ 高清原画", "✦ HD Art", "✦ 高画質原画")}
+          </span>
+        )}
+        {isCustomFace && (
+          <span className="absolute top-2 right-2 inline-flex items-center gap-0.5 rounded-full border border-[#f0d27a]/65 bg-black/78 px-2 py-0.5 text-[9px] font-medium text-[#f5df94]">
+            {tr(locale, "✦ 自定义", "✦ Custom", "✦ カスタム")}
           </span>
         )}
       </div>
@@ -200,19 +218,20 @@ const GalleryCardTile = memo(function GalleryCardTile({
 });
 
 export default function GalleryPage() {
-  const { locale, deck, theme, prefs, setDeckId } = useUranai();
+  const { locale, deck, allDecks, theme, prefs, setDeckId } = useUranai();
 
   const [suitFilter, setSuitFilter] = useState<SuitFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [onlyMuchaPublished, setOnlyMuchaPublished] = useState(false);
   const [selectedCard, setSelectedCard] = useState<TarotCard | null>(null);
   const [showBackModal, setShowBackModal] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
 
-  const deckBackImage = getDeckBackImagePath(deck.id);
+  const deckBackImage = deck.backImage || getDeckBackImagePath(deck.id);
 
   const localizedDecks = useMemo(
-    () => DECKS.map((d) => localizeDeck(d, locale)),
-    [locale]
+    () => allDecks.map((d) => localizeDeck(d, locale)),
+    [allDecks, locale]
   );
   const localizedActiveDeck = useMemo(
     () => localizeDeck(deck, locale),
@@ -284,23 +303,49 @@ export default function GalleryPage() {
 
       {/* Prominent Deck Switcher Tabs */}
       <section className="uranai-glass gold-shimmer-border rounded-3xl p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[var(--text-muted)]">
+            {tr(
+              locale,
+              `共 ${localizedDecks.length} 套可选卡组`,
+              `${localizedDecks.length} Available Decks`,
+              `全${localizedDecks.length}デッキ`
+            )}
+          </span>
+          <button
+            type="button"
+            data-testid="gallery-upload-custom-deck"
+            onClick={() => {
+              soundEngine.playHoverTick(prefs.soundEnabled);
+              setStudioOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {tr(locale, "上传自定义卡组", "Upload Custom Deck", "カスタムデッキを追加")}
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {localizedDecks.map((item) => {
             const active = item.id === deck.id;
             const isMucha = item.id === "mucha-hamster";
-            const tabLabel = isMucha
-              ? tr(
-                  locale,
-                  `${item.nameZh} · ${MUCHA_AVAILABLE_SLUGS.size}/78 高清原画 + 专属牌背`,
-                  `${item.nameZh} · ${MUCHA_AVAILABLE_SLUGS.size}/78 HD Art + Custom Back`,
-                  `${item.nameZh}・${MUCHA_AVAILABLE_SLUGS.size}/78 高画質原画＋専用裏面`
-                )
-              : tr(
-                  locale,
-                  `${item.nameZh} · 78/78`,
-                  `${item.nameZh} · 78/78`,
-                  `${item.nameZh}・78/78`
-                );
+            const customCoverage = item.availableSlugs?.length ?? 0;
+            const tabLabel = item.isCustom
+              ? item.nameZh
+              : isMucha
+                ? tr(
+                    locale,
+                    `${item.nameZh} · ${MUCHA_AVAILABLE_SLUGS.size}/78 高清原画 + 专属牌背`,
+                    `${item.nameZh} · ${MUCHA_AVAILABLE_SLUGS.size}/78 HD Art + Custom Back`,
+                    `${item.nameZh}・${MUCHA_AVAILABLE_SLUGS.size}/78 高画質原画＋専用裏面`
+                  )
+                : tr(
+                    locale,
+                    `${item.nameZh} · 78/78`,
+                    `${item.nameZh} · 78/78`,
+                    `${item.nameZh}・78/78`
+                  );
 
             return (
               <button
@@ -318,11 +363,21 @@ export default function GalleryPage() {
                 }`}
               >
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Layers className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                     <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
                       {tabLabel}
                     </span>
+                    {item.isCustom && (
+                      <>
+                        <span className="rounded-full border border-[var(--accent)]/60 bg-[var(--accent)]/20 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
+                          {tr(locale, "自定义", "Custom", "カスタム")}
+                        </span>
+                        <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-strong)]">
+                          {customCoverage}/78
+                        </span>
+                      </>
+                    )}
                   </div>
                   <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                     {item.subtitle}
@@ -349,10 +404,16 @@ export default function GalleryPage() {
               <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
                 {localizedActiveDeck.nameZh}
               </span>
+              {localizedActiveDeck.isCustom && (
+                <span className="rounded-full border border-[var(--accent)]/60 bg-[var(--accent)]/20 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
+                  {tr(locale, "自定义", "Custom", "カスタム")} ·{" "}
+                  {localizedActiveDeck.availableSlugs?.length ?? 0}/78
+                </span>
+              )}
               <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
                 {localizedActiveDeck.badge}
               </span>
-              {locale !== "en" && (
+              {locale !== "en" && !localizedActiveDeck.isCustom && (
                 <span className="text-xs text-[var(--text-muted)]">
                   {localizedActiveDeck.nameEn}
                 </span>
@@ -363,27 +424,29 @@ export default function GalleryPage() {
             </p>
           </div>
 
-          {deck.id === "mucha-hamster" && (
+          {(deck.id === "mucha-hamster" || Boolean(deckBackImage)) && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setOnlyMuchaPublished((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  onlyMuchaPublished
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
-                    : "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                {onlyMuchaPublished
-                  ? tr(locale, "显示全部 78 张", "Show All 78", "全78枚を表示")
-                  : tr(
-                      locale,
-                      `仅看已实装原画 (${MUCHA_AVAILABLE_SLUGS.size})`,
-                      `Published Art Only (${MUCHA_AVAILABLE_SLUGS.size})`,
-                      `実装済み原画のみ (${MUCHA_AVAILABLE_SLUGS.size})`
-                    )}
-              </button>
+              {deck.id === "mucha-hamster" && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyMuchaPublished((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    onlyMuchaPublished
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
+                      : "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {onlyMuchaPublished
+                    ? tr(locale, "显示全部 78 张", "Show All 78", "全78枚を表示")
+                    : tr(
+                        locale,
+                        `仅看已实装原画 (${MUCHA_AVAILABLE_SLUGS.size})`,
+                        `Published Art Only (${MUCHA_AVAILABLE_SLUGS.size})`,
+                        `実装済み原画のみ (${MUCHA_AVAILABLE_SLUGS.size})`
+                      )}
+                </button>
+              )}
               {deckBackImage && (
                 <button
                   type="button"
@@ -493,7 +556,7 @@ export default function GalleryPage() {
         onClose={() => setSelectedCard(null)}
       />
 
-      {/* Exclusive Mucha Hamster Back Preview Lightbox */}
+      {/* Exclusive Deck Back Preview Lightbox */}
       {showBackModal && deckBackImage && (
         <div
           onClick={() => setShowBackModal(false)}
@@ -505,33 +568,52 @@ export default function GalleryPage() {
           >
             <div
               className={`${deck.aspectClass} w-64 overflow-hidden rounded-2xl border border-[var(--accent)] shadow-[0_20px_50px_rgba(0,0,0,0.6)]`}
+              style={
+                deck.aspectRatio
+                  ? { aspectRatio: String(deck.aspectRatio) }
+                  : undefined
+              }
             >
               <img
                 src={deckBackImage}
-                alt={tr(
+                alt={`${localizedActiveDeck.nameZh} ${tr(
                   locale,
-                  "穆夏仓鼠塔罗专属牌背",
-                  "Mucha Hamster Tarot Exclusive Card Back",
-                  "ミュシャ・ハムスタータロット専用裏面"
-                )}
+                  "专属牌背",
+                  "Custom Card Back",
+                  "専用裏面"
+                )}`}
                 className="h-full w-full object-cover"
               />
             </div>
             <h3 className="font-display mt-4 text-base font-semibold text-[var(--text-primary)]">
-              {tr(
-                locale,
-                "穆夏仓鼠塔罗 · 专属烫金牌背",
-                "Mucha Hamster · Gilded Card Back",
-                "ミュシャ・ハムスター・専用箔押し裏面"
-              )}
+              {deck.id === "mucha-hamster"
+                ? tr(
+                    locale,
+                    "穆夏仓鼠塔罗 · 专属烫金牌背",
+                    "Mucha Hamster · Gilded Card Back",
+                    "ミュシャ・ハムスター・専用箔押し裏面"
+                  )
+                : tr(
+                    locale,
+                    `${localizedActiveDeck.nameZh} · 专属牌背`,
+                    `${localizedActiveDeck.nameZh} · Custom Card Back`,
+                    `${localizedActiveDeck.nameZh}・専用裏面`
+                  )}
             </h3>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              {tr(
-                locale,
-                "新艺术对称花环与双月星盘纹饰，在洗牌与抽牌仪式中全程呈现。",
-                "Art Nouveau botanical wreath and twin-moon astrolabe filigree, featured throughout every shuffle and draw ritual.",
-                "アール・ヌーヴォーの対称花輪と双月アストロラーベ紋様。シャッフルからドローまで儀式を通して彩ります。"
-              )}
+              {deck.id === "mucha-hamster"
+                ? tr(
+                    locale,
+                    "新艺术对称花环与双月星盘纹饰，在洗牌与抽牌仪式中全程呈现。",
+                    "Art Nouveau botanical wreath and twin-moon astrolabe filigree, featured throughout every shuffle and draw ritual.",
+                    "アール・ヌーヴォーの対称花輪と双月アストロラーベ紋様。シャッフルからドローまで儀式を通して彩ります。"
+                  )
+                : tr(
+                    locale,
+                    "该自定义卡组包含专属牌背图案，将在洗牌、抽牌扇阵与虚拟桌面中全程呈现。",
+                    "This custom deck includes a dedicated card back featured across shuffles, fans, and the virtual tabletop.",
+                    "このカスタムデッキには専用裏面が含まれており、シャッフルから卓上展開まで表示されます。"
+                  )}
             </p>
             <button
               type="button"
@@ -543,6 +625,12 @@ export default function GalleryPage() {
           </div>
         </div>
       )}
+
+      <CustomStudioModal
+        open={studioOpen}
+        initialTab="deck"
+        onClose={() => setStudioOpen(false)}
+      />
     </div>
   );
 }

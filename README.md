@@ -32,7 +32,8 @@
   <a href="#-双全套-78-张高清卡组">双卡组鉴赏</a> &nbsp;·&nbsp;
   <a href="#-5-套桌布主题与材质工坊">桌布工坊</a> &nbsp;·&nbsp;
   <a href="#-快速开始与部署">快速部署</a> &nbsp;·&nbsp;
-  <a href="#-技术栈与目录结构">项目结构</a>
+  <a href="#-技术栈与目录结构">项目结构</a> &nbsp;·&nbsp;
+  <a href="#-参与贡献">参与贡献</a>
 </p>
 
 </div>
@@ -145,7 +146,7 @@
 
 ### 4. 双轨解牌引擎（离线全解 + 流式 AI 推演）
 - **完整离线牌典**：78 张牌全量内置结构化正位 / 逆位关键词与五大维度解析（**核心牌义 · 爱情关系 · 事业学业 · 财富机遇 · 行动指引**）以及每日肯定语。
-- **OpenAI 兼容流式 AI 解读**：内置服务端代理 `/api/reading` 与流式输出面板，兼容 OpenAI、DeepSeek、OpenRouter、Gemini OpenAI 接口、SiliconFlow 等任意 OpenAI 协议服务；既支持通过环境变量统一配置，也允许用户在「设置」页填写个人 API Key。
+- **服务端代理 + 浏览器直连流式 AI**：既支持 Docker/Node 服务端 `/api/reading` SSE 代理，也支持纯前端**浏览器直连流式推演**（适配 GitHub Pages 静态部署与个人 BYOK 密钥），内置 OpenRouter、DeepSeek、Google Gemini (OpenAI API)、SiliconFlow、Groq 等支持浏览器 CORS 的一键预设与连接测试。
 
 ### 5. 鉴赏馆与多端历史同步
 - **78 张卡面鉴赏馆（`/gallery`）**：支持关键词搜索、按大阿卡纳 / 四花色筛选、双卡组一键切换与全屏 360° 把玩，针对 iOS Safari 全面采用轻量化 WebP 缩略图与容错回退。
@@ -154,6 +155,10 @@
 ### 6. 三语界面（简体中文 / English / 日本語）
 - **浏览器自动识别与一键切换**：首次访问自动根据浏览器语言匹配**简体中文 / English / 日本語**，并可在顶栏、虚拟桌面与设置页一键即时切换，语言偏好自动持久化。
 - **全套 78 张三语牌典与三语 AI 解牌**：内置完整的中 / 英 / 日三语 78 张正逆位五维牌义词典、牌阵与主题元数据，以及按当前界面语言自动生成的流式 AI 深度解读。
+
+### 7. 自定义卡组与桌布上传工坊（纯本地 IndexedDB）
+- **免编程导入个人卡组与桌布**：在顶栏快捷面板、图鉴页、虚拟桌面或「设置」页中打开**自定义工坊**，即可直接拖入 `.zip` 压缩包或图片文件夹导入个人塔罗牌组（支持标准文件名 `00-the-fool.*` 或数字 `00`–`77`、自定义牌背 `card-back.*`、可选 `manifest.json` 及缺牌自动回退），或上传横屏自定义桌布底图并实时调节明暗配色与对比度遮罩。
+- **自动压缩与 100% 本地隐私**：所有自定义素材均在浏览器端通过离屏 Canvas 自动转为高画质 WebP 与轻量缩略图，并持久保存于浏览器 **IndexedDB**，绝不上传至任何远端服务器；弹窗内附带完整的三语**上传规范指南**与 `manifest.json` 模板一键下载。
 
 ---
 
@@ -170,7 +175,7 @@
 | **穆夏仓鼠塔罗（Mucha Hamster Tarot）** | **78/78 张原画 + 专属牌背** | 融合阿尔丰斯·穆夏新艺术装饰拱门、植物花环与治愈系仓鼠主角的全套原创高清石版画风格卡组，配专属双鼠星夜牌背。 |
 | **经典伟特塔罗（Rider–Waite–Smith 1909）** | **78/78 张高清修复** | 帕梅拉·科尔曼·史密斯绘制的现代塔罗基石之作（1909 公版高清修复），配古典鎏金星盘牌背。 |
 
-> 卡组定义完全由数据驱动（[`src/data/decks.ts`](./src/data/decks.ts)），无需修改核心组件即可扩展全新自定义牌组。
+> 卡组定义完全由数据驱动（[`src/data/decks.ts`](./src/data/decks.ts)）：个人使用可直接在应用内通过 **自定义卡组工坊** 上传 `.zip` / 文件夹（纯本地 IndexedDB 存储）；若希望向仓库提交新的内置卡组 PR，请参阅 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
 
 ---
 
@@ -185,6 +190,7 @@
 - **5 套联动主题**：**星夜黑丝绒**（Celestial Velvet，默认）、**祖母绿秘境**（Emerald Salon）、**星云极光**（Astral Nebula）、**羊皮纸亚麻**（Parchment Linen，浅色日间模式）、**月影玄墨**（Lunar Ink）。
 - **拟真桌布材质工坊**：支持自由搭配 **5 种织物肌理**（高密丝绒 / 粗织亚麻 / 提花锦缎 / 哑光麂皮 / 织金星纱）、**5 种神殿刺绣暗纹**（星盘六芒 / 月相轮回 / 穆夏藤蔓 / 凯尔特结 / 纯素无纹）、**4 种环境光照**（暖黄烛光 / 清冷月光 / 神殿顶灯 / 柔和自然）以及褶皱深度、暗角、金边与 Canvas 氛围粒子密度调节。
 - **高性能离屏烘焙**：静态多层织物、褶皱与暗纹在单张离屏 Canvas 上一次性烘焙合成，交互光泽采用纯 GPU `translate3d` 位移，移动端与多牌桌面同样保持高帧率流畅。
+- **自定义桌布上传**：除内置主题外，还可在工坊中上传个人横屏桌布底图（推荐 `1920×1080` 或 `1920×1200`），自由搭配亮/暗模式、点缀色与对比度遮罩并本地持久化保存。
 
 ---
 
@@ -233,6 +239,14 @@ docker compose up -d --build
 
 默认对外映射端口为 **`3232`**（可在 `.env` 中通过 `URANAI_PORT` 修改），可通过 `curl http://127.0.0.1:3232/api/health` 验证容器运行状态。
 
+### 方式三：GitHub Pages 静态部署（零服务器成本）
+
+仓库内置自动构建与发布工作流 [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml)，无需任何后端服务器即可部署完整应用：
+
+1. Fork 本仓库并在 GitHub 仓库的 **Settings → Pages** 中将 Source 设置为 **GitHub Actions**。
+2. 推送至 `main` 分支（或手动触发工作流）时，CI 会自动执行 `pnpm run build:pages` 生成带路径前缀的静态产物 `out/` 并部署上线（如绑定根域名，可在仓库 Variables 中设置 `PAGES_CUSTOM_DOMAIN`）。
+3. **纯静态环境下的 AI 解牌**：静态模式下所有 78 张三语离线牌典、虚拟桌面、本地历史与 IndexedDB 自定义工坊均开箱即用；AI 深度解读自动切换为**浏览器直连流式模式**，只需在「设置」页选用支持浏览器 CORS 的服务商预设（OpenRouter、DeepSeek、Google Gemini、SiliconFlow、Groq 等）并填入个人 API Key 即可体验。
+
 ### 环境变量说明
 
 | 变量名 | 必填 | 默认值 | 说明 |
@@ -257,21 +271,26 @@ docker compose up -d --build
 - **框架**：Next.js 15 (App Router, Standalone) · React 19 · TypeScript 5
 - **样式与动效**：Tailwind CSS v4 · Framer Motion · Lucide Icons · Offscreen Canvas 2D
 - **交互与多媒体**：Web Audio API 程序化音效 · DeviceOrientation 单例陀螺仪引擎 · PWA Manifest
-- **数据与云端**：零配置 LocalStorage + JSON 导入导出 · 可选 Supabase Auth / PostgreSQL 同步
-- **部署**：多阶段 Alpine Docker 镜像 · Docker Compose · `/api/health` 容器探活
+- **数据与云端**：零配置 LocalStorage + JSON 导入导出 · 浏览器 IndexedDB 自定义素材库 · 可选 Supabase Auth / PostgreSQL 同步
+- **部署**：多阶段 Alpine Docker 镜像 · Docker Compose · `/api/health` 容器探活 · GitHub Pages 静态导出自动化 CI
 
 ```text
 uranai/
+├── .github/workflows/           # GitHub Pages 自动构建与发布工作流 (deploy-pages.yml)
 ├── docs/images/                 # README 展示图、多语言交互动画与界面截图
 ├── public/
 │   ├── decks/
 │   │   ├── mucha-hamster/       # 穆夏仓鼠塔罗 78 张原画、专属牌背与 WebP 缩略图
 │   │   └── rws/                 # 1909 经典伟特塔罗 78 张原画与 WebP 缩略图
 │   └── manifest.json            # PWA 配置与图标
+├── scripts/
+│   ├── build-pages.mjs          # GitHub Pages 静态导出脚本（安全托管 API 路由与 basePath）
+│   └── generate-thumbs.mjs      # 卡组 WebP 轻量化缩略图生成器
 ├── src/
 │   ├── app/                     # 路由页面（/ /reading /table /assist /gallery /history /settings & /api/*）
 │   ├── components/
 │   │   ├── assist/              # 实体牌速选器、5 维速查弹窗、2D 牌阵位置预览图与解牌台
+│   │   ├── custom/              # 自定义卡组与桌布上传工坊（含上传规范说明与模板下载）
 │   │   ├── reading/             # 洗牌抽牌仪式与流式 AI 解读面板
 │   │   ├── settings/            # 桌布材质工坊控制面板
 │   │   ├── table/               # 全屏虚拟桌面画布、牌桌抽屉与悬浮牌义卡
@@ -283,11 +302,20 @@ uranai/
 │   │   └── ...                  # 6 套牌阵、双卡组、5 套主题与多语言元数据
 │   └── lib/
 │       ├── i18n/                # 三语国际化引擎、浏览器语言自动识别与本地化映射
-│       └── ...                  # 陀螺仪总线、桌布程序化纹理、牌池引擎、音效与存储同步
+│       └── ...                  # 浏览器直连 AI、IndexedDB 自定义素材、ZIP 解析、陀螺仪与音效
 ├── supabase/migrations/         # 可选 Supabase 数据库初始化脚本
+├── CONTRIBUTING.md              # 贡献指南（面向人类开发者与 AI Coding Agents）
 ├── Dockerfile                   # Next.js Standalone 生产构建镜像
 └── docker-compose.yml           # 一键容器编排配置
 ```
+
+---
+
+## 🤝 参与贡献
+
+欢迎人类开发者与 AI Coding Agents 共同完善 Uranai！无论是提交**全新内置 78 张塔罗卡组**、**原创桌布主题配色**、**功能增强**还是 **Bug 修复**，请在提交 PR 前阅读：
+
+- 📖 **[`CONTRIBUTING.md`](./CONTRIBUTING.md)** — 包含完整 78 张标准文件命名表、画幅分辨率与 WebP 缩略图规范、桌布主题注册清单、本地自定义 `.zip` 上传格式，以及 PR 提交前的双目标构建检查清单（`typecheck` / `build` / `build:pages`）。
 
 ---
 

@@ -25,8 +25,16 @@ import type {
   UserPreferences,
 } from "@/types/tarot";
 import { sanitizeDeckPool } from "@/lib/deck-pool";
-import { getThemeById } from "@/data/themes";
-import { getDeckById } from "@/data/decks";
+import { DEFAULT_THEME_ID, getAllThemes, getThemeById } from "@/data/themes";
+import { DEFAULT_DECK_ID, getAllDecks, getDeckById } from "@/data/decks";
+import {
+  getCustomClothById,
+  getCustomCloths,
+  getCustomDeckById,
+  getCustomDecks,
+  hydrateCustomAssets,
+  subscribeCustomAssets,
+} from "@/lib/custom-assets";
 import {
   LOCALE_META,
   detectBrowserLocale,
@@ -67,6 +75,11 @@ export interface UranaiContextValue {
   prefs: UserPreferences;
   theme: ThemePreset;
   deck: DeckDefinition;
+  customDecks: DeckDefinition[];
+  customCloths: ThemePreset[];
+  allDecks: DeckDefinition[];
+  allThemes: ThemePreset[];
+  refreshCustomAssets: () => Promise<void>;
   aiConfig: AiConfig;
   readings: ReadingRecord[];
   hydrated: boolean;
@@ -100,11 +113,31 @@ const DOCUMENT_TITLES: Record<Locale, string> = {
   ja: "Uranai · 星穹タロット神殿",
 };
 
-function getAccentContrast(themeId: ThemeId): string {
-  if (themeId === "parchment-linen" || themeId === "lunar-ink") {
+function getAccentContrast(theme: ThemePreset): string {
+  if (
+    theme.id === "parchment-linen" ||
+    theme.id === "lunar-ink" ||
+    (theme.isCustom && theme.isLight)
+  ) {
     return "#faf6f0";
   }
   return "#120e07";
+}
+
+function localizeDeckWithCustom(
+  rawDeck: DeckDefinition,
+  locale: Locale
+): DeckDefinition {
+  if (!rawDeck.isCustom) {
+    return localizeDeck(rawDeck, locale);
+  }
+  if (locale === "en" && rawDeck.nameEn) {
+    return { ...rawDeck, nameZh: rawDeck.nameEn };
+  }
+  if (locale === "ja" && rawDeck.nameJa) {
+    return { ...rawDeck, nameZh: rawDeck.nameJa };
+  }
+  return rawDeck;
 }
 
 function applyThemeToDocument(theme: ThemePreset): void {
@@ -116,7 +149,7 @@ function applyThemeToDocument(theme: ThemePreset): void {
   for (const [key, value] of Object.entries(theme.cssVars)) {
     root.style.setProperty(key, value);
   }
-  root.style.setProperty("--accent-contrast", getAccentContrast(theme.id));
+  root.style.setProperty("--accent-contrast", getAccentContrast(theme));
 
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta && theme.cssVars["--bg-base"]) {
@@ -134,6 +167,8 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
   const [aiConfig, setAiConfigState] = useState<AiConfig>(DEFAULT_AI_CONFIG);
   const [readings, setReadings] = useState<ReadingRecord[]>([]);
   const [hydrated, setHydrated] = useState<boolean>(false);
+  const [customVersion, setCustomVersion] = useState<number>(0);
+  const [customAssetsReady, setCustomAssetsReady] = useState<boolean>(false);
 
   const [user, setUser] = useState<User | null>(null);
   const [syncState, setSyncState] = useState<SyncState>("local");
@@ -153,14 +188,63 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
   userRef.current = user;
   localeRef.current = locale;
 
+  const customDecks = useMemo(
+    () => getCustomDecks().map((d) => localizeDeckWithCustom(d, locale)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customVersion, locale]
+  );
+  const customCloths = useMemo(
+    () => getCustomCloths(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customVersion]
+  );
+  const allDecks = useMemo(
+    () => getAllDecks().map((d) => localizeDeckWithCustom(d, locale)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customVersion, locale]
+  );
+  const allThemes = useMemo(
+    () => getAllThemes().map((t) => localizeTheme(t, locale)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customVersion, locale]
+  );
+
   const theme = useMemo(
     () => localizeTheme(getThemeById(prefs.themeId), locale),
-    [prefs.themeId, locale]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prefs.themeId, locale, customVersion]
   );
   const deck = useMemo(
-    () => localizeDeck(getDeckById(prefs.deckId), locale),
-    [prefs.deckId, locale]
+    () => localizeDeckWithCustom(getDeckById(prefs.deckId), locale),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prefs.deckId, locale, customVersion]
   );
+
+  const refreshCustomAssets = useCallback(async (): Promise<void> => {
+    await hydrateCustomAssets();
+    setCustomAssetsReady(true);
+    setCustomVersion((v) => v + 1);
+  }, []);
+
+  // Hydrate browser IndexedDB custom decks & custom cloths and subscribe to updates
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeCustomAssets(() => {
+      if (!active) return;
+      setCustomVersion((v) => v + 1);
+    });
+
+    void hydrateCustomAssets().finally(() => {
+      if (!active) return;
+      setCustomAssetsReady(true);
+      setCustomVersion((v) => v + 1);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   // Apply CSS custom properties whenever theme changes
   useEffect(() => {
@@ -309,6 +393,34 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  // Gracefully fall back if a previously active custom deck or custom cloth was deleted
+  useEffect(() => {
+    if (!hydrated || !customAssetsReady) return;
+    const patch: Partial<UserPreferences> = {};
+    if (
+      prefs.themeId.startsWith("custom-cloth-") &&
+      !getCustomClothById(prefs.themeId)
+    ) {
+      patch.themeId = DEFAULT_THEME_ID;
+    }
+    if (
+      prefs.deckId.startsWith("custom-deck-") &&
+      !getCustomDeckById(prefs.deckId)
+    ) {
+      patch.deckId = DEFAULT_DECK_ID;
+    }
+    if (patch.themeId || patch.deckId) {
+      updatePrefs(patch);
+    }
+  }, [
+    hydrated,
+    customAssetsReady,
+    customVersion,
+    prefs.themeId,
+    prefs.deckId,
+    updatePrefs,
+  ]);
 
   const setLocale = useCallback(
     (nextLocale: Locale) => {
@@ -559,6 +671,11 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
       prefs,
       theme,
       deck,
+      customDecks,
+      customCloths,
+      allDecks,
+      allThemes,
+      refreshCustomAssets,
       aiConfig,
       readings,
       hydrated,
@@ -588,6 +705,11 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
       prefs,
       theme,
       deck,
+      customDecks,
+      customCloths,
+      allDecks,
+      allThemes,
+      refreshCustomAssets,
       aiConfig,
       readings,
       hydrated,

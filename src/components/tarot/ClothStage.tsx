@@ -1224,9 +1224,17 @@ export function ClothStage({
     vignetteScale,
   });
 
+  const hasCustomBackground = Boolean(theme.customBackgroundImage);
+  const customOverlayOpacity =
+    Math.max(0, Math.min(85, theme.customOverlayOpacity ?? 40)) / 100;
+
   // Bake static layers 1-4 + edge vignette into a single opaque 2D canvas (max 1280px, DPR=1)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (hasCustomBackground) {
+      setClothBakedReady(false);
+      return;
+    }
 
     const params: StaticClothBakeParams = {
       theme,
@@ -1274,6 +1282,7 @@ export function ClothStage({
       cancelled = true;
     };
   }, [
+    hasCustomBackground,
     theme,
     detail.material,
     materialMeta.tileSize,
@@ -1285,7 +1294,7 @@ export function ClothStage({
 
   // Debounced resize re-bake for the static cloth canvas
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || hasCustomBackground) return;
     let resizeTimer: number | null = null;
     let disposed = false;
 
@@ -1357,7 +1366,7 @@ export function ClothStage({
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [hasCustomBackground]);
 
   // Interactive grazing velvet/silk sheen via compositor-only translate3d (0 full-screen repaints)
   useEffect(() => {
@@ -1701,21 +1710,42 @@ export function ClothStage({
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 isolate overflow-hidden select-none"
     >
-      {/* 1. Zero-flash SSR Base Gradient fallback + Single Opaque Baked Static Cloth Canvas
-          (Base Gradient + Weave hard-light + Nap Clouds hard-light + 3D Folds hard-light/multiply + Vignette) */}
+      {/* 1. Zero-flash SSR Base Gradient fallback + Custom Uploaded Background OR Single Opaque Baked Static Cloth Canvas */}
       <div
         className="absolute inset-0"
         style={{
           background: clothGradient,
         }}
       />
-      <canvas
-        ref={staticClothCanvasRef}
-        className="absolute inset-0 h-full w-full transition-opacity duration-300"
-        style={{
-          opacity: clothBakedReady ? 1 : 0,
-        }}
-      />
+      {hasCustomBackground && theme.customBackgroundImage ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={theme.customBackgroundImage}
+            alt=""
+            draggable={false}
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500"
+          />
+          {/* Smooth dark/light contrast scrim so cards & gilded UI stay crisp and legible */}
+          <div
+            className="absolute inset-0 transition-opacity duration-500"
+            style={{
+              background: theme.isLight
+                ? `radial-gradient(ellipse at 50% 44%, rgba(250, 245, 236, ${(customOverlayOpacity * 0.88).toFixed(3)}) 0%, rgba(242, 234, 219, ${Math.min(0.92, customOverlayOpacity + vignetteScale * 0.14).toFixed(3)}) 100%)`
+                : `radial-gradient(ellipse at 50% 44%, rgba(8, 9, 16, ${(customOverlayOpacity * 0.84).toFixed(3)}) 0%, rgba(4, 5, 11, ${Math.min(0.94, customOverlayOpacity + vignetteScale * 0.24).toFixed(3)}) 100%)`,
+            }}
+          />
+        </>
+      ) : (
+        <canvas
+          ref={staticClothCanvasRef}
+          className="absolute inset-0 h-full w-full transition-opacity duration-300"
+          style={{
+            opacity: clothBakedReady ? 1 : 0,
+          }}
+        />
+      )}
 
       {/* 2. Living Tabletop Ambient / Candlelight / Moonlight / Spotlight Pool */}
       <div

@@ -1,13 +1,18 @@
 export type Locale = "zh" | "en" | "ja";
 export type ArcanaType = "major" | "minor";
 export type SuitType = "major" | "wands" | "cups" | "swords" | "pentacles";
-export type DeckId = "rider-waite" | "mucha-hamster";
-export type ThemeId =
+export type BuiltInDeckId = "rider-waite" | "mucha-hamster";
+export type CustomDeckId = `custom-deck-${string}`;
+export type DeckId = BuiltInDeckId | CustomDeckId;
+
+export type BuiltInThemeId =
   | "celestial-velvet"
   | "emerald-salon"
   | "astral-nebula"
   | "parchment-linen"
   | "lunar-ink";
+export type CustomThemeId = `custom-cloth-${string}`;
+export type ThemeId = BuiltInThemeId | CustomThemeId;
 export type ReadingCategoryId =
   | "love"
   | "career"
@@ -93,12 +98,16 @@ export interface ThemePreset {
   particleStyle: "stardust" | "firefly" | "aurora" | "linen-motes" | "ink-mist";
   cardEdgeColor: string;
   foilGradient: string;
+  isCustom?: boolean;
+  customBackgroundImage?: string;
+  customOverlayOpacity?: number;
 }
 
 export interface DeckDefinition {
   id: DeckId;
   nameZh: string;
   nameEn: string;
+  nameJa?: string;
   subtitle: string;
   description: string;
   totalCards: number;
@@ -108,6 +117,10 @@ export interface DeckDefinition {
   badge: string;
   frameStyle: "classic-gold" | "art-nouveau";
   aspectClass: string;
+  isCustom?: boolean;
+  fallbackDeckId?: BuiltInDeckId;
+  aspectRatio?: number;
+  createdAt?: string;
 }
 
 export interface DrawnCard {

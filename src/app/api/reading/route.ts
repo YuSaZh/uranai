@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import type { Locale } from "@/types/tarot";
+import {
+  DEFAULT_AI_BASE_URL,
+  DEFAULT_AI_MODEL,
+  buildTarotReadingMessages,
+  isValidHttpUrl,
+  normalizeChatCompletionsEndpoint,
+  resolveReadingLocale,
+  type AiReadingCardPayload,
+  type AiReadingRequestPayload,
+} from "@/lib/ai-reading";
 
 export const dynamic = "force-dynamic";
-
-interface ReadingCardPayload {
-  slotLabel: string;
-  slotDescription?: string;
-  nameZh: string;
-  nameEn: string;
-  reversed: boolean;
-  keywords?: string[];
-  meaning?: string;
-}
 
 interface CustomAiPayload {
   mode?: "server" | "custom";
@@ -20,13 +20,8 @@ interface CustomAiPayload {
   model?: string;
 }
 
-interface ReadingRequestBody {
-  locale?: Locale;
-  mode?: "daily" | "spread";
-  question?: string;
-  category?: string;
-  spreadName?: string;
-  cards?: ReadingCardPayload[];
+interface ReadingRequestBody extends AiReadingRequestPayload {
+  cards?: AiReadingCardPayload[];
   customAi?: CustomAiPayload;
   testOnly?: boolean;
 }
@@ -57,267 +52,22 @@ interface OpenAiStreamChunk {
   };
 }
 
-const DEFAULT_BASE_URL = "https://api.openai.com/v1";
-const DEFAULT_MODEL = "gpt-4o-mini";
-
-function resolveLocale(input: unknown): Locale {
-  if (input === "en" || input === "ja" || input === "zh") {
-    return input;
-  }
-  if (typeof input === "string") {
-    const low = input.trim().toLowerCase();
-    if (low.startsWith("en")) return "en";
-    if (low.startsWith("ja") || low === "jp") return "ja";
-  }
-  return "zh";
-}
-
-function getSystemPrompt(locale: Locale): string {
-  if (locale === "en") {
-    return `You are the Chief Tarot Reader of Uranai (Celestial Tarot Sanctuary), deeply versed in Rider-Waite-Smith symbolism, Jungian archetypal psychology, and poetic contemplative prose.
-Your voice is warm, composed, ceremonial, and deeply empathetic—never fear-mongering or fatalistic. Through the imagery of the cards, help the querent recognize inner dynamics, unfolding currents, and grounded steps forward.
-
-Respond strictly in fluent, refined English using these exact four Markdown subheadings (do not add, remove, or rename them):
-
-### Overall Energetic Tone
-Capture the overarching atmosphere, elemental leanings, and emotional weather of this draw in vivid, concise language.
-
-### Spread Flow & Card-by-Card Reading
-Interpret each card in dialogue with the querent's question and its specific spread position, weaving upright or reversed nuance naturally into real-life resonance.
-
-### Hidden Threads & Resonance
-Illuminate interplay, tensions, or turning points among the cards—surfacing unspoken hopes, subtle blocks, or quiet openings the querent may not yet have seen.
-
-### Practical Guidance Ahead
-Offer 2 to 3 concrete, gentle, boundary-respecting actions for right now, closing with a single poetic Oracle Affirmation for this reading.`;
-  }
-
-  if (locale === "ja") {
-    return `あなたは「Uranai（星穹タロット神殿）」の首席タロットリーダーです。ライダー・ウェイト版の象徴学、ユングの元型心理学、そして静謐で詩的な表現に精通しています。
-語り口は穏やかで品格があり、深い共感と儀式的な美しさを備えています。不安を煽ったり運命を断定したりせず、カードの象徴を通じて相談者自身の内面・状況の流れ・現実的な一歩を照らし出してください。
-
-必ず自然で美しい日本語（丁寧なです・ます調）で回答し、以下の4つのMarkdown見出し構成を厳密に使用してください（見出しの追加・削除・改変は禁止）：
-
-### 全体のエネルギー基調
-今回引かれたカード全体が放つ空気感、エレメントの傾向、物語の核心となるムードを情景豊かに描き出してください。
-
-### スプレッドの流れとカード別リーディング
-相談内容と各ポジションの意味を踏まえ、1枚ずつ丁寧に読み解いてください（正位置・逆位置それぞれのニュアンスを現実の情景に自然に結びつけてください）。
-
-### 隠れたテーマとカードの響き合い
-カード同士の共鳴・対比・転換点を読み解き、相談者自身もまだ気づいていない深層心理、無意識のこだわり、静かに近づく好機を浮かび上がらせてください。
-
-### 今ここからの行動指針
-今日から実践できる具体的で優しいアドバイスを2〜3点示し、最後にこの鑑定を締めくくる端正な「本日の啓示（アファメーション）」を一文添えてください。`;
-  }
-
-  return `你是 Uranai（星穹塔罗殿）的首席塔罗解牌师，精通韦特塔罗象征学、荣格原型心理学与东方诗意美学。
-你的语言风格温和、克制、富有仪式感与深度共情力，不贩卖焦虑、不做绝对宿命论断，而是透过牌面象征帮助提问者看见内在动因、局势脉络与可落地的行动方向。
-
-请严格使用流畅优雅的简体中文，并按照以下四个 Markdown 小标题结构输出（不要增删或改写这四个标题）：
-
-### 整体能量基调
-用凝练而有画面感的语言点明本次抽牌的整体气象、元素倾向与核心氛围。
-
-### 牌阵脉络与逐牌解读
-结合提问者的核心问题与每个牌位的特定含义，逐一剖析每一张牌（清晰融入正位或逆位的能量表达），让牌意与现实处境自然呼应。
-
-### 隐藏课题与联动
-揭示牌与牌之间的呼应、张力或转折点，点出提问者可能尚未察觉的内在执念、潜在机会或情绪暗流。
-
-### 当下行动指引
-给出 2 到 3 条具体、温柔而有边界感的现实行动建议，并以一句简短优雅的「今日/本次启示语」收束全文。`;
-}
-
-function normalizeChatEndpoint(rawBaseUrl: string): string {
-  const trimmed = rawBaseUrl.trim().replace(/\/+$/, "");
-  if (trimmed.endsWith("/chat/completions")) {
-    return trimmed;
-  }
-  return `${trimmed}/chat/completions`;
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 function resolveAiConfig(customAi?: CustomAiPayload): ResolvedAiConfig {
   if (customAi?.mode === "custom" && customAi.apiKey?.trim()) {
     return {
-      baseUrl: customAi.baseUrl?.trim() || DEFAULT_BASE_URL,
+      baseUrl: customAi.baseUrl?.trim() || DEFAULT_AI_BASE_URL,
       apiKey: customAi.apiKey.trim(),
-      model: customAi.model?.trim() || DEFAULT_MODEL,
+      model: customAi.model?.trim() || DEFAULT_AI_MODEL,
       source: "custom",
     };
   }
 
   return {
-    baseUrl: process.env.AI_API_BASE_URL?.trim() || DEFAULT_BASE_URL,
+    baseUrl: process.env.AI_API_BASE_URL?.trim() || DEFAULT_AI_BASE_URL,
     apiKey: process.env.AI_API_KEY?.trim() || "",
-    model: process.env.AI_MODEL?.trim() || DEFAULT_MODEL,
+    model: process.env.AI_MODEL?.trim() || DEFAULT_AI_MODEL,
     source: "server",
   };
-}
-
-function formatCardNameForPrompt(
-  card: ReadingCardPayload,
-  locale: Locale
-): string {
-  if (locale === "en") {
-    return card.nameEn || card.nameZh;
-  }
-  if (
-    card.nameEn &&
-    card.nameZh &&
-    card.nameZh.trim().toLowerCase() !== card.nameEn.trim().toLowerCase()
-  ) {
-    return `${card.nameZh}（${card.nameEn}）`;
-  }
-  return card.nameZh || card.nameEn;
-}
-
-function buildUserPrompt(body: ReadingRequestBody, locale: Locale): string {
-  const cards = body.cards ?? [];
-
-  if (locale === "en") {
-    const modeLabel =
-      body.mode === "daily" ? "Daily Single-Card Oracle" : "Custom Spread Reading";
-    const lines: string[] = [`[Reading Mode] ${modeLabel}`];
-
-    if (body.category?.trim()) {
-      lines.push(`[Focus Area] ${body.category.trim()}`);
-    }
-    if (body.spreadName?.trim()) {
-      lines.push(`[Spread] ${body.spreadName.trim()}`);
-    }
-    if (body.question?.trim()) {
-      lines.push(`[Querent's Question] ${body.question.trim()}`);
-    } else if (body.mode === "daily") {
-      lines.push(
-        "[Querent's Intention] Seeking today's overall energetic forecast, mindful reminder, and practical advice."
-      );
-    }
-
-    lines.push("", "[Drawn Cards]");
-
-    cards.forEach((card, index) => {
-      const orientation = card.reversed ? "Reversed" : "Upright";
-      const slotDesc = card.slotDescription
-        ? ` (Position meaning: ${card.slotDescription})`
-        : "";
-      const keywords =
-        card.keywords && card.keywords.length > 0
-          ? ` | Keywords: ${card.keywords.join(", ")}`
-          : "";
-      const meaning = card.meaning
-        ? `\n   Traditional reference: ${card.meaning}`
-        : "";
-
-      lines.push(
-        `${index + 1}. Position "${card.slotLabel}"${slotDesc}: ${formatCardNameForPrompt(card, "en")} — ${orientation}${keywords}${meaning}`
-      );
-    });
-
-    lines.push(
-      "",
-      "Please synthesize the above spread into a cohesive, insightful, and compassionate Tarot reading in English."
-    );
-    return lines.join("\n");
-  }
-
-  if (locale === "ja") {
-    const modeLabel =
-      body.mode === "daily"
-        ? "デイリー・ワンオラクル"
-        : "カスタム・スプレッド鑑定";
-    const lines: string[] = [`【鑑定モード】${modeLabel}`];
-
-    if (body.category?.trim()) {
-      lines.push(`【テーマ領域】${body.category.trim()}`);
-    }
-    if (body.spreadName?.trim()) {
-      lines.push(`【使用スプレッド】${body.spreadName.trim()}`);
-    }
-    if (body.question?.trim()) {
-      lines.push(`【ご相談内容】${body.question.trim()}`);
-    } else if (body.mode === "daily") {
-      lines.push(
-        "【ご相談の意図】今日の全体運の兆し、心の持ち方、実践的なアドバイスを受け取りたい。"
-      );
-    }
-
-    lines.push("", "【展開されたカード一覧】");
-
-    cards.forEach((card, index) => {
-      const orientation = card.reversed
-        ? "逆位置 (Reversed)"
-        : "正位置 (Upright)";
-      const slotDesc = card.slotDescription
-        ? `（ポジションの意味：${card.slotDescription}）`
-        : "";
-      const keywords =
-        card.keywords && card.keywords.length > 0
-          ? ` ｜ キーワード：${card.keywords.join("・")}`
-          : "";
-      const meaning = card.meaning ? `\n   基本解釈参考：${card.meaning}` : "";
-
-      lines.push(
-        `${index + 1}. ポジション「${card.slotLabel}」${slotDesc}：${formatCardNameForPrompt(card, "ja")} — ${orientation}${keywords}${meaning}`
-      );
-    });
-
-    lines.push(
-      "",
-      "上記の情報をもとに、一貫性と深い洞察のある美しい日本語のタロット総合リーディングを行ってください。"
-    );
-    return lines.join("\n");
-  }
-
-  const modeLabel =
-    body.mode === "daily" ? "每日一牌神谕占卜" : "定制问题牌阵占卜";
-  const lines: string[] = [`【占卜模式】${modeLabel}`];
-
-  if (body.category?.trim()) {
-    lines.push(`【占卜领域】${body.category.trim()}`);
-  }
-  if (body.spreadName?.trim()) {
-    lines.push(`【使用牌阵】${body.spreadName.trim()}`);
-  }
-  if (body.question?.trim()) {
-    lines.push(`【提问者问题】${body.question.trim()}`);
-  } else if (body.mode === "daily") {
-    lines.push("【提问者意图】祈请今日的整体运势启示、心境提醒与行动建议。");
-  }
-
-  lines.push("", "【抽出的牌面明细】");
-
-  cards.forEach((card, index) => {
-    const orientation = card.reversed ? "逆位 (Reversed)" : "正位 (Upright)";
-    const slotDesc = card.slotDescription
-      ? `（牌位寓意：${card.slotDescription}）`
-      : "";
-    const keywords =
-      card.keywords && card.keywords.length > 0
-        ? ` | 关键词：${card.keywords.join("、")}`
-        : "";
-    const meaning = card.meaning ? `\n   基础牌义参考：${card.meaning}` : "";
-
-    lines.push(
-      `${index + 1}. 牌位「${card.slotLabel}」${slotDesc}：${formatCardNameForPrompt(card, "zh")}— ${orientation}${keywords}${meaning}`
-    );
-  });
-
-  lines.push(
-    "",
-    "请结合以上信息进行连贯、细腻且具有洞察力的塔罗综合推理解读。"
-  );
-
-  return lines.join("\n");
 }
 
 function localizedApiMsg(
@@ -366,7 +116,7 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const locale = resolveLocale(body.locale);
+  const locale = resolveReadingLocale(body.locale);
   const config = resolveAiConfig(body.customAi);
 
   if (body.testOnly) {
@@ -400,7 +150,7 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
-    const endpoint = normalizeChatEndpoint(config.baseUrl);
+    const endpoint = normalizeChatCompletionsEndpoint(config.baseUrl);
     try {
       const testRes = await fetch(endpoint, {
         method: "POST",
@@ -488,9 +238,11 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const endpoint = normalizeChatEndpoint(config.baseUrl);
-  const systemPrompt = getSystemPrompt(locale);
-  const userPrompt = buildUserPrompt(body, locale);
+  const endpoint = normalizeChatCompletionsEndpoint(config.baseUrl);
+  const { systemPrompt, userPrompt } = buildTarotReadingMessages({
+    ...body,
+    locale,
+  });
 
   let upstreamResponse: Response;
   try {

@@ -3,7 +3,11 @@
 import { memo, useId, useState } from "react";
 import type { DeckId, SuitType, TarotCard, ThemeId } from "@/types/tarot";
 import { useUranai } from "@/context/UranaiProvider";
-import { getDeckBackImagePath } from "@/data/decks";
+import {
+  getDeckBackImagePath,
+  getDeckBackThumbPath,
+  getDeckById,
+} from "@/data/decks";
 import { getThemeById } from "@/data/themes";
 import {
   getCardDisplayName,
@@ -567,19 +571,22 @@ function MuchaBackFallbackSvg() {
 
 const BROKEN_BACK_THUMBS = new Set<string>();
 
-function toBackThumbPath(imagePath: string): string {
-  const lastSlash = imagePath.lastIndexOf("/");
-  if (lastSlash === -1) return imagePath;
-  return `${imagePath.slice(0, lastSlash)}/thumbs/${imagePath.slice(lastSlash + 1)}`;
-}
-
 export const CardBackArtwork = memo(function CardBackArtwork({
   deckId,
   themeId,
   lightweight = false,
 }: CardBackArtworkProps) {
-  const { locale } = useUranai();
-  const stateKey = `${deckId}:${lightweight ? 1 : 0}`;
+  const { locale, allDecks, allThemes } = useUranai();
+  const backImagePath = getDeckBackImagePath(deckId);
+  const backThumbPath = getDeckBackThumbPath(deckId);
+  const deckMeta =
+    allDecks.find((item) => item.id === deckId) ?? getDeckById(deckId);
+  const resolvedThemeId = themeId ?? "celestial-velvet";
+  const theme =
+    allThemes.find((item) => item.id === resolvedThemeId) ??
+    getThemeById(resolvedThemeId);
+
+  const stateKey = `${deckId}:${lightweight ? 1 : 0}:${backImagePath ?? ""}:${backThumbPath ?? ""}`;
   // 0 = primary (thumb in lightweight mode, full otherwise), 1 = full-res fallback, 2 = SVG fallback
   const [fallbackState, setFallbackState] = useState<{
     key: string;
@@ -587,56 +594,64 @@ export const CardBackArtwork = memo(function CardBackArtwork({
   }>({ key: stateKey, stage: 0 });
 
   const stage = fallbackState.key === stateKey ? fallbackState.stage : 0;
-  const backImagePath = getDeckBackImagePath(deckId);
-  const theme = getThemeById(themeId ?? "celestial-velvet");
   const accentColor = theme.cssVars["--accent"] ?? "#d4af37";
-  const muchaBackAlt = tr(
-    locale,
-    "穆夏仓鼠塔罗牌背",
-    "Mucha Hamster Tarot Card Back",
-    "ミュシャ風ハムスタータロット裏面"
-  );
-  const rwsBackAlt = tr(
-    locale,
-    "经典韦特塔罗牌背",
-    "Rider-Waite Tarot Card Back",
-    "ウェイト版タロット裏面"
-  );
+  const isMuchaDeck = deckId === "mucha-hamster";
+
+  const backAlt = isMuchaDeck
+    ? tr(
+        locale,
+        "穆夏仓鼠塔罗牌背",
+        "Mucha Hamster Tarot Card Back",
+        "ミュシャ風ハムスタータロット裏面"
+      )
+    : deckMeta.isCustom
+      ? `${deckMeta.nameZh} · ${tr(locale, "牌背", "Card Back", "カード裏面")}`
+      : tr(
+          locale,
+          "经典韦特塔罗牌背",
+          "Rider-Waite Tarot Card Back",
+          "ウェイト版タロット裏面"
+        );
+
+  const imageBgClass = isMuchaDeck ? "bg-[#0f2e34]" : "bg-[#0b0f21]";
 
   if (lightweight) {
-    if (deckId === "mucha-hamster") {
-      if (!backImagePath || stage >= 2) {
-        return <MuchaBackFallbackSvg />;
-      }
-      const thumbPath = toBackThumbPath(backImagePath);
-      const useThumb = stage === 0 && !BROKEN_BACK_THUMBS.has(thumbPath);
-      const src = useThumb ? thumbPath : backImagePath;
+    if (backImagePath && stage < 2) {
+      const useThumb =
+        stage === 0 &&
+        Boolean(backThumbPath) &&
+        !BROKEN_BACK_THUMBS.has(backThumbPath!);
+      const src = useThumb ? backThumbPath! : backImagePath;
 
       return (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
-          alt={muchaBackAlt}
+          alt={backAlt}
           draggable={false}
           decoding="async"
           onError={() => {
-            if (useThumb) {
-              BROKEN_BACK_THUMBS.add(thumbPath);
+            if (useThumb && backThumbPath) {
+              BROKEN_BACK_THUMBS.add(backThumbPath);
               setFallbackState({ key: stateKey, stage: 1 });
             } else {
               setFallbackState({ key: stateKey, stage: 2 });
             }
           }}
-          className="block h-full w-full select-none bg-[#0f2e34] object-cover"
+          className={`block h-full w-full select-none ${imageBgClass} object-cover`}
         />
       );
+    }
+
+    if (isMuchaDeck) {
+      return <MuchaBackFallbackSvg />;
     }
 
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={getLightweightRwsBackUri(accentColor)}
-        alt={rwsBackAlt}
+        alt={backAlt}
         draggable={false}
         decoding="async"
         className="block h-full w-full select-none bg-[#0b0f21] object-cover"
@@ -644,29 +659,30 @@ export const CardBackArtwork = memo(function CardBackArtwork({
     );
   }
 
-  if (deckId === "mucha-hamster") {
-    if (backImagePath && stage < 2) {
-      return (
-        <div className="relative h-full w-full overflow-hidden bg-[#0f2e34]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={backImagePath}
-            alt={muchaBackAlt}
-            draggable={false}
-            decoding="async"
-            onError={() => setFallbackState({ key: stateKey, stage: 2 })}
-            className="h-full w-full select-none object-cover"
-          />
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              boxShadow:
-                "inset 0 0 0 1px rgba(212,175,95,0.45), inset 0 1px 0 rgba(255,244,210,0.3)",
-            }}
-          />
-        </div>
-      );
-    }
+  if (backImagePath && stage < 2) {
+    return (
+      <div className={`relative h-full w-full overflow-hidden ${imageBgClass}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={backImagePath}
+          alt={backAlt}
+          draggable={false}
+          decoding="async"
+          onError={() => setFallbackState({ key: stateKey, stage: 2 })}
+          className="h-full w-full select-none object-cover"
+        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            boxShadow:
+              "inset 0 0 0 1px rgba(212,175,95,0.45), inset 0 1px 0 rgba(255,244,210,0.3)",
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (isMuchaDeck) {
     return <MuchaBackFallbackSvg />;
   }
 

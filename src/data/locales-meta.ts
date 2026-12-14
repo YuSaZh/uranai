@@ -1,12 +1,14 @@
 import type {
+  BuiltInDeckId,
+  BuiltInThemeId,
   ClothLightingId,
   ClothMaterialId,
   ClothMotifId,
-  DeckId,
+  CustomDeckId,
+  CustomThemeId,
   Locale,
   ReadingCategoryId,
   SpreadId,
-  ThemeId,
 } from "@/types/tarot";
 import { MUCHA_AVAILABLE_SLUGS } from "@/data/decks";
 
@@ -528,7 +530,8 @@ export interface ThemeMetaLocale {
 
 export const THEME_TRANSLATIONS: Record<
   NonZhLocale,
-  Record<ThemeId, ThemeMetaLocale>
+  Record<BuiltInThemeId, ThemeMetaLocale> &
+    Partial<Record<CustomThemeId, ThemeMetaLocale>>
 > = {
   en: {
     "celestial-velvet": {
@@ -607,7 +610,8 @@ const muchaCount = MUCHA_AVAILABLE_SLUGS.size;
 
 export const DECK_TRANSLATIONS: Record<
   NonZhLocale,
-  Record<DeckId, DeckMetaLocale>
+  Record<BuiltInDeckId, DeckMetaLocale> &
+    Partial<Record<CustomDeckId, DeckMetaLocale>>
 > = {
   en: {
     "rider-waite": {

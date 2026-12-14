@@ -1,6 +1,7 @@
-import type { ThemeId, ThemePreset } from "@/types/tarot";
+import type { BuiltInThemeId, ThemeId, ThemePreset } from "@/types/tarot";
+import { getCustomClothById, getCustomCloths } from "@/lib/custom-assets";
 
-export const DEFAULT_THEME_ID = "celestial-velvet" as const;
+export const DEFAULT_THEME_ID: BuiltInThemeId = "celestial-velvet";
 
 export const THEMES: ThemePreset[] = [
   {
@@ -165,6 +166,14 @@ export const THEMES: ThemePreset[] = [
   },
 ];
 
+export function getAllThemes(): ThemePreset[] {
+  return [...THEMES, ...getCustomCloths()];
+}
+
 export function getThemeById(id: ThemeId): ThemePreset {
-  return THEMES.find((theme) => theme.id === id) ?? THEMES[0];
+  return (
+    THEMES.find((theme) => theme.id === id) ??
+    getCustomClothById(id) ??
+    THEMES[0]
+  );
 }

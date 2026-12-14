@@ -4,6 +4,8 @@ import type {
   ClothLightingId,
   ClothMaterialId,
   ClothMotifId,
+  CustomDeckId,
+  CustomThemeId,
   DeckId,
   DrawnCard,
   Locale,
@@ -109,16 +111,32 @@ function isBrowser(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
+function isCustomThemeId(value: string): value is CustomThemeId {
+  return /^custom-cloth-[a-zA-Z0-9_-]{1,80}$/.test(value);
+}
+
+function isCustomDeckId(value: string): value is CustomDeckId {
+  return /^custom-deck-[a-zA-Z0-9_-]{1,80}$/.test(value);
+}
+
 function sanitizeThemeId(value: unknown): ThemeId {
-  return typeof value === "string" && VALID_THEME_IDS.has(value)
-    ? (value as ThemeId)
-    : DEFAULT_THEME_ID;
+  if (
+    typeof value === "string" &&
+    (VALID_THEME_IDS.has(value) || isCustomThemeId(value))
+  ) {
+    return value as ThemeId;
+  }
+  return DEFAULT_THEME_ID;
 }
 
 function sanitizeDeckId(value: unknown): DeckId {
-  return typeof value === "string" && VALID_DECK_IDS.has(value)
-    ? (value as DeckId)
-    : DEFAULT_DECK_ID;
+  if (
+    typeof value === "string" &&
+    (VALID_DECK_IDS.has(value) || isCustomDeckId(value))
+  ) {
+    return value as DeckId;
+  }
+  return DEFAULT_DECK_ID;
 }
 
 function sanitizeCategoryId(value: unknown): ReadingCategoryId {

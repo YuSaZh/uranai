@@ -223,10 +223,10 @@ function computeFreeSlotPosition(
 }
 
 function getCardPixelDims(
-  deckId: DeckId,
+  frameStyle: "classic-gold" | "art-nouveau",
   size: "xs" | "sm" | "md" | "lg"
 ): { w: number; h: number } {
-  if (deckId === "mucha-hamster") {
+  if (frameStyle === "art-nouveau") {
     switch (size) {
       case "xs":
         return { w: 82, h: 122 };
@@ -563,14 +563,22 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
   wakeLockActive,
   onExit,
 }: VirtualTableCanvasProps) {
-  const { locale } = useUranai();
+  const { locale, allThemes, allDecks } = useUranai();
   const theme = useMemo(
-    () => localizeTheme(getThemeById(themeId), locale),
-    [themeId, locale]
+    () =>
+      localizeTheme(
+        allThemes.find((t) => t.id === themeId) ?? getThemeById(themeId),
+        locale
+      ),
+    [allThemes, themeId, locale]
   );
   const deck = useMemo(
-    () => localizeDeck(getDeckById(deckId), locale),
-    [deckId, locale]
+    () =>
+      localizeDeck(
+        allDecks.find((d) => d.id === deckId) ?? getDeckById(deckId),
+        locale
+      ),
+    [allDecks, deckId, locale]
   );
   const activeSpread = useMemo(
     () =>
@@ -743,7 +751,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
   const unrevealedCount = placedCards.length - revealedCount;
 
   // Responsive deck aspect & card sizes
-  const cardRatio = deckId === "mucha-hamster" ? 848 / 1264 : 7 / 12;
+  const cardRatio =
+    deck.aspectRatio ?? (deck.frameStyle === "art-nouveau" ? 848 / 1264 : 7 / 12);
   const isCompactPhone = canvasSize.width < 560;
   const isTabletOrWide = canvasSize.width >= 768;
 
@@ -857,8 +866,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
   ]);
 
   const placedCardDims = useMemo(
-    () => getCardPixelDims(deckId, placedCardSize),
-    [deckId, placedCardSize]
+    () => getCardPixelDims(deck.frameStyle, placedCardSize),
+    [deck.frameStyle, placedCardSize]
   );
 
   // Refs synced with latest responsive card/ribbon sizing for zero-rerender DOM transforms
@@ -4119,10 +4128,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               aria-label={tr(locale, "切换卡组", "Switch deck", "デッキ切替")}
             >
               <Palette className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span className="hidden sm:inline">
-                {deckId === "mucha-hamster"
-                  ? tr(locale, "穆夏仓鼠", "Mucha", "ミュシャ")
-                  : tr(locale, "伟特", "RWS", "ウェイト")}
+              <span className="hidden max-w-[7rem] truncate sm:inline">
+                {deck.isCustom
+                  ? deck.nameZh
+                  : deckId === "mucha-hamster"
+                    ? tr(locale, "穆夏仓鼠", "Mucha", "ミュシャ")
+                    : tr(locale, "伟特", "RWS", "ウェイト")}
               </span>
             </button>
           </div>

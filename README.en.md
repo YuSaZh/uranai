@@ -32,7 +32,8 @@
   <a href="#-dual-full-78-card-hd-decks">Dual Decks</a> &nbsp;·&nbsp;
   <a href="#-5-reading-cloths--texture-studio">Cloth Studio</a> &nbsp;·&nbsp;
   <a href="#-quick-start--deployment">Quick Start</a> &nbsp;·&nbsp;
-  <a href="#-tech-stack--architecture">Architecture</a>
+  <a href="#-tech-stack--architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="#-contributing">Contributing</a>
 </p>
 
 </div>
@@ -145,7 +146,7 @@
 
 ### 4. Dual-Track Readings (Offline Encyclopedia + Streaming AI)
 - **Complete Offline Meanings**: Every single one of the 78 cards ships with rich upright & reversed keywords, affirmations, and 5-dimension interpretations (**General · Love · Career · Wealth · Action Advice**).
-- **OpenAI-Compatible Streaming AI**: Built-in `/api/reading` SSE proxy supporting OpenAI, DeepSeek, OpenRouter, Gemini OpenAI endpoint, SiliconFlow, and any OpenAI-compatible API — configure server-side via `.env` or bring your own API key in Settings.
+- **Server Proxy + Browser-Direct Streaming AI**: Supports both the Docker/Node `/api/reading` SSE proxy and pure **browser-direct streaming** (ideal for GitHub Pages static hosting or BYOK), complete with one-click CORS-friendly presets for OpenRouter, DeepSeek, Google Gemini (OpenAI API), SiliconFlow, and Groq plus an in-app connection test.
 
 ### 5. Arcana Gallery & Cross-Device History Sync
 - **78-Card Arcana Gallery (`/gallery`)**: Instant search, arcana/suit filtering, dual-deck toggle, and iOS Safari-safe pre-generated WebP thumbnails with multi-stage fallbacks.
@@ -154,6 +155,10 @@
 ### 6. Full Trilingual UI (ZH / EN / JA)
 - **Browser Auto-Detection & One-Tap Switcher**: Automatically detects your browser locale on first visit (**简体中文 / English / 日本語**) and lets you switch instantly via a compact switcher in the header, Virtual Tabletop bar, or Settings.
 - **Complete 78-Card EN/JA/ZH Encyclopedias & Localized AI**: Every card ships with full upright & reversed 5-dimension meanings in English, Japanese, and Chinese, paired with localized spread/deck/cloth metadata and streaming AI readings in your selected language.
+
+### 7. Custom Deck & Cloth Upload Studio (Local IndexedDB)
+- **Bring Your Own Decks & Reading Cloths**: Open the built-in **Custom Deck & Cloth Studio** from Settings, the header Deck/Cloth quick sheets, Gallery, or Virtual Tabletop to import your own `.zip` or folder Tarot decks (canonical slugs `00-the-fool.*` or `00`–`77`, optional `card-back.*` and `manifest.json`, with automatic partial-deck fallback) or upload custom landscape tabletop cloth backgrounds with live dark/light tone and scrim controls.
+- **Auto-Optimized & 100% Private**: Images are automatically transcoded in-browser via offscreen Canvas to crisp WebP + lightweight thumbnails and persisted strictly in local **IndexedDB** — never uploaded to any remote server. Includes a built-in trilingual **Upload Guide** tab and one-click `manifest.json` template download.
 
 ---
 
@@ -170,7 +175,7 @@
 | **Mucha Hamster Tarot** | **78/78 Original HD + Custom Back** | Original Art Nouveau lithograph collection blending Alphonse Mucha botanical arches with charming hamster protagonists and a bespoke celestial double-hamster card back. |
 | **Rider–Waite–Smith (1909)** | **78/78 Restored HD** | High-resolution restored 1909 Pamela Colman Smith public-domain deck (22 Major + 56 Minor Arcana) paired with an ornate gilded astrolabe back. |
 
-> Deck metadata is fully data-driven ([`src/data/decks.ts`](./src/data/decks.ts)), allowing new custom decks to be added without changing core UI components.
+> Deck metadata is fully data-driven ([`src/data/decks.ts`](./src/data/decks.ts)): upload personal `.zip` / folder decks directly in the in-app **Custom Studio** (stored locally in IndexedDB), or follow [`CONTRIBUTING.md`](./CONTRIBUTING.md) to submit a new built-in deck via PR.
 
 ---
 
@@ -185,6 +190,7 @@
 - **5 Synchronized Themes**: **Celestial Velvet** (default), **Emerald Salon**, **Astral Nebula**, **Parchment Linen** (light daytime theme), and **Lunar Ink**.
 - **Photorealistic Cloth Studio**: Freely combine **5 woven fabrics** (Plush Velvet, Woven Linen, Silk Brocade, Brushed Suede, Gilded Twill), **5 altar motifs** (Astrolabe, Lunar Phases, Mucha Botanical, Celtic Knot, Minimal), **4 lighting moods** (Candlelight, Moonlight, Temple Spotlight, Ambient), plus fold depth, vignette, gold trim, and ambient Canvas particle controls.
 - **Offscreen-Baked GPU Performance**: All static cloth weaves, folds, and motifs bake once onto a single offscreen Canvas, while interactive sheen moves strictly via GPU `translate3d` transforms for smooth performance even with 10-card spreads on mobile.
+- **Custom Cloth Uploads**: Upload any custom landscape tabletop image (`1920×1080` or `1920×1200` recommended) in the **Custom Studio**, pair it with dark/light UI tone, accent presets, and contrast scrim opacity, and keep it saved locally in IndexedDB.
 
 ---
 
@@ -233,6 +239,14 @@ docker compose up -d --build
 
 Exposed on port **`3232`** by default (customizable via `URANAI_PORT` in `.env`). Verify container health via `curl http://127.0.0.1:3232/api/health`.
 
+### Option 3: GitHub Pages Static Deployment (Zero Backend)
+
+Uranai ships with an automated GitHub Actions workflow ([`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml)) for zero-server static hosting:
+
+1. Fork this repository and set **Settings → Pages → Source** to **GitHub Actions**.
+2. Every push to `main` (or manual workflow dispatch) runs `pnpm run build:pages`, bundles the subpath-safe static export into `out/`, and deploys it automatically (set repository variable `PAGES_CUSTOM_DOMAIN` if serving from a root custom domain).
+3. **Browser-Direct Streaming AI**: All offline readings, 78-card trilingual encyclopedias, Virtual Tabletop, local history, and the IndexedDB Custom Studio run natively in the browser; streaming AI automatically uses **Browser-Direct Mode** via CORS-friendly OpenAI-compatible providers (OpenRouter, DeepSeek, Google Gemini, SiliconFlow, Groq) configured with your own key in `/settings`.
+
 ### Environment Variables
 
 | Variable | Required | Default | Description |
@@ -257,21 +271,26 @@ Exposed on port **`3232`** by default (customizable via `URANAI_PORT` in `.env`)
 - **Framework**: Next.js 15 (App Router, Standalone) · React 19 · TypeScript 5
 - **Styling & Motion**: Tailwind CSS v4 · Framer Motion · Lucide Icons · Offscreen Canvas 2D
 - **Sensory & Mobile**: Procedural Web Audio API · Singleton DeviceOrientation Gyroscope Bus · PWA Manifest
-- **Persistence**: LocalStorage + JSON Backup/Restore · Optional Supabase Auth & PostgreSQL Sync
-- **Deployment**: Multi-stage Alpine Docker Image · Docker Compose · `/api/health` Healthcheck
+- **Persistence**: LocalStorage + JSON Backup/Restore · Browser IndexedDB Custom Assets Studio · Optional Supabase Auth & PostgreSQL Sync
+- **Deployment**: Multi-stage Alpine Docker Image · Docker Compose · `/api/health` Healthcheck · Automated GitHub Pages Static Export CI
 
 ```text
 uranai/
+├── .github/workflows/           # Automated GitHub Pages CI/CD workflow (deploy-pages.yml)
 ├── docs/images/                 # README banners, localized animated demos & live screenshots
 ├── public/
 │   ├── decks/
 │   │   ├── mucha-hamster/       # 78 HD Mucha Hamster artworks, custom back & WebP thumbs
 │   │   └── rws/                 # 78 HD restored 1909 Rider-Waite-Smith cards & WebP thumbs
 │   └── manifest.json            # PWA manifest & app icons
+├── scripts/
+│   ├── build-pages.mjs          # Static export builder (handles API routes & basePath cleanly)
+│   └── generate-thumbs.mjs      # Proportional WebP thumbnail generator for built-in decks
 ├── src/
 │   ├── app/                     # App Router pages (/ /reading /table /assist /gallery /history /settings & /api/*)
 │   ├── components/
 │   │   ├── assist/              # Physical deck picker, quick lookup modal, 2D spread map & reading panel
+│   │   ├── custom/              # Custom Deck & Cloth Upload Studio modal + built-in Upload Guide
 │   │   ├── reading/             # Shuffle/draw ritual & streaming AI interpretation panel
 │   │   ├── settings/            # Cloth Texture Studio controls
 │   │   ├── table/               # Virtual Tabletop canvas, reading drawer & floating card popup
@@ -283,11 +302,20 @@ uranai/
 │   │   └── ...                  # 6 spreads, 2 decks, 5 themes & locale metadata
 │   └── lib/
 │       ├── i18n/                # Trilingual i18n engine, browser locale detection & localization helpers
-│       └── ...                  # Gyroscope engine, cloth textures, deck pool, sound & storage sync
+│       └── ...                  # Browser-direct AI, IndexedDB custom assets, ZIP reader, gyro & sound
 ├── supabase/migrations/         # Optional Supabase schema migration
+├── CONTRIBUTING.md              # Contribution spec for human PR authors & AI coding agents
 ├── Dockerfile                   # Standalone Next.js production image
 └── docker-compose.yml           # One-command container orchestration
 ```
+
+---
+
+## 🤝 Contributing
+
+Contributions from both **human developers and AI coding agents** are warmly welcomed! Whether you want to submit a **new built-in 78-card Tarot deck**, a **reading cloth theme**, a **feature**, or a **bugfix**, please read:
+
+- 📖 **[`CONTRIBUTING.md`](./CONTRIBUTING.md)** — Covers the complete 78 canonical card slug table, exact resolution & mandatory WebP thumbnail specs, cloth theme registrations, local `.zip` custom upload format, and mandatory pre-PR build checks (`typecheck`, `build`, and `build:pages`).
 
 ---
 

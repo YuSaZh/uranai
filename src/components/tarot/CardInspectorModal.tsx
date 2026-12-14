@@ -26,6 +26,7 @@ import {
   getCardDisplayName,
   getCardSecondaryName,
   localizeCard,
+  localizeDeck,
   localizeSuit,
   tr,
 } from "@/lib/i18n";
@@ -137,12 +138,17 @@ export function CardInspectorModal({
   onDeckChange,
   onClose,
 }: CardInspectorModalProps) {
-  const { locale } = useUranai();
+  const { locale, allDecks, allThemes } = useUranai();
   const [localReversed, setLocalReversed] = useState(reversed);
   const [localDeckId, setLocalDeckId] = useState<DeckId>(deckId);
   const [activeTab, setActiveTab] = useState<DomainTab>("love");
   const [isAutoSpinning, setIsAutoSpinning] = useState(false);
   const [orbitView, setOrbitView] = useState<OrbitViewState>(INITIAL_ORBIT_VIEW);
+
+  const localizedDecks = useMemo(
+    () => allDecks.map((d) => localizeDeck(d, locale)),
+    [allDecks, locale]
+  );
 
   const localizedCard = useMemo(
     () => (card ? localizeCard(card, locale) : null),
@@ -433,7 +439,10 @@ export function CardInspectorModal({
     };
   }, [card, onClose]);
 
-  const theme = getThemeById(themeId);
+  const theme = useMemo(
+    () => allThemes.find((t) => t.id === themeId) ?? getThemeById(themeId),
+    [allThemes, themeId]
+  );
   const accentColor = theme.cssVars["--accent"] ?? "#d4af37";
 
   const handleFlipSmooth = useCallback(() => {
@@ -940,36 +949,38 @@ export function CardInspectorModal({
                     </button>
                   </div>
 
-                  {/* Row 2: Instant Deck Switcher: Rider-Waite ↔ Mucha Hamster */}
-                  <div className="flex items-center rounded-xl border border-white/12 bg-black/35 p-1">
-                    <button
-                      type="button"
-                      onClick={() => handleSwitchDeck("rider-waite")}
-                      className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                        localDeckId === "rider-waite"
-                          ? "bg-[#d4af37]/22 text-[#f8e3a1] shadow-[inset_0_0_0_1px_rgba(212,175,55,0.45)]"
-                          : "text-[#cbbca0]/70 hover:text-[#f3e7cb]"
-                      }`}
-                    >
-                      <Layers className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">
-                        {tr(locale, "经典伟特", "Rider-Waite", "ウェイト版")}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSwitchDeck("mucha-hamster")}
-                      className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                        localDeckId === "mucha-hamster"
-                          ? "bg-[#d4af37]/22 text-[#f8e3a1] shadow-[inset_0_0_0_1px_rgba(212,175,55,0.45)]"
-                          : "text-[#cbbca0]/70 hover:text-[#f3e7cb]"
-                      }`}
-                    >
-                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">
-                        {tr(locale, "穆夏仓鼠", "Mucha Hamster", "ミュシャハムスター")}
-                      </span>
-                    </button>
+                  {/* Row 2: Instant Deck Switcher across Built-in & Custom Decks */}
+                  <div className="flex max-h-24 flex-wrap items-center gap-1 overflow-y-auto rounded-xl border border-white/12 bg-black/35 p-1">
+                    {localizedDecks.map((item) => {
+                      const active = localDeckId === item.id;
+                      const shortName =
+                        item.id === "rider-waite"
+                          ? tr(locale, "经典伟特", "Rider-Waite", "ウェイト版")
+                          : item.id === "mucha-hamster"
+                            ? tr(locale, "穆夏仓鼠", "Mucha Hamster", "ミュシャハムスター")
+                            : item.nameZh;
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSwitchDeck(item.id)}
+                          title={item.nameZh}
+                          className={`flex min-w-[112px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                            active
+                              ? "bg-[#d4af37]/22 text-[#f8e3a1] shadow-[inset_0_0_0_1px_rgba(212,175,55,0.45)]"
+                              : "text-[#cbbca0]/70 hover:text-[#f3e7cb]"
+                          }`}
+                        >
+                          {item.id === "rider-waite" ? (
+                            <Layers className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span className="max-w-[9rem] truncate">{shortName}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

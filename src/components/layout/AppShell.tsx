@@ -17,16 +17,18 @@ import {
   Wand2,
   Check,
   X,
+  Plus,
 } from "lucide-react";
 import { useUranai } from "@/context/UranaiProvider";
-import { THEMES } from "@/data/themes";
-import { DECKS, getCardImagePath } from "@/data/decks";
+import { getCardImagePath, getCardThumbPath } from "@/data/decks";
 import { ClothStage } from "@/components/tarot/ClothStage";
 import { ClothDetailControls } from "@/components/settings/ClothDetailControls";
+import { CustomStudioModal, type CustomStudioTab } from "@/components/custom/CustomStudioModal";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { withBasePath } from "@/lib/base-path";
 import { localizeDeck, localizeTheme, tr, type Locale } from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
-import type { ThemeId } from "@/types/tarot";
+import type { BuiltInThemeId } from "@/types/tarot";
 
 interface NavItem {
   href: string;
@@ -34,7 +36,7 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const SHORT_CLOTH_LABELS: Record<ThemeId, Record<Locale, string>> = {
+const SHORT_CLOTH_LABELS: Record<BuiltInThemeId, Record<Locale, string>> = {
   "celestial-velvet": { zh: "星夜绒", en: "Velvet", ja: "星夜" },
   "emerald-salon": { zh: "祖母绿", en: "Emerald", ja: "深緑" },
   "astral-nebula": { zh: "星云光", en: "Nebula", ja: "星雲" },
@@ -46,16 +48,27 @@ type QuickSheetMode = "cloth" | "deck" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { locale, theme, deck, prefs, setThemeId, setDeckId, updateClothDetail } =
-    useUranai();
+  const {
+    locale,
+    theme,
+    deck,
+    allThemes,
+    allDecks,
+    prefs,
+    setThemeId,
+    setDeckId,
+    updateClothDetail,
+  } = useUranai();
   const [sheet, setSheet] = useState<QuickSheetMode>(null);
   const [clothTab, setClothTab] = useState<"theme" | "detail">("theme");
+  const [studioTab, setStudioTab] = useState<CustomStudioTab | null>(null);
 
   const isTableMode = pathname === "/table";
   const isAssistMode = pathname === "/assist" || pathname.startsWith("/assist/");
 
   useEffect(() => {
     setSheet(null);
+    setStudioTab(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -68,11 +81,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         setSheet(detail);
       }
     };
+    const onOpenStudio = (event: Event) => {
+      const detail = (event as CustomEvent<CustomStudioTab>).detail;
+      if (detail === "deck" || detail === "cloth" || detail === "spec") {
+        setSheet(null);
+        setStudioTab(detail);
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("uranai:open-sheet", onOpenSheet);
+    window.addEventListener("uranai:open-studio", onOpenStudio);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("uranai:open-sheet", onOpenSheet);
+      window.removeEventListener("uranai:open-studio", onOpenStudio);
     };
   }, []);
 
@@ -104,22 +126,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   const localizedThemes = useMemo(
-    () => THEMES.map((preset) => localizeTheme(preset, locale)),
-    [locale]
+    () => allThemes.map((preset) => localizeTheme(preset, locale)),
+    [allThemes, locale]
   );
 
   const localizedDecks = useMemo(
-    () => DECKS.map((item) => localizeDeck(item, locale)),
-    [locale]
+    () => allDecks.map((item) => localizeDeck(item, locale)),
+    [allDecks, locale]
   );
 
-  const shortDeckLabel =
-    deck.id === "mucha-hamster"
+  const shortDeckLabel = deck.isCustom
+    ? deck.nameZh.slice(0, 8)
+    : deck.id === "mucha-hamster"
       ? tr(locale, "穆夏仓鼠", "Mucha", "ミュシャ")
       : tr(locale, "伟特", "RWS", "ウェイト");
 
   const shortClothLabel =
-    SHORT_CLOTH_LABELS[theme.id]?.[locale] ?? theme.nameZh.slice(0, 6);
+    theme.id in SHORT_CLOTH_LABELS
+      ? SHORT_CLOTH_LABELS[theme.id as BuiltInThemeId][locale]
+      : theme.nameZh.slice(0, 6);
 
   return (
     <div
@@ -498,25 +523,41 @@ export function AppShell({ children }: { children: ReactNode }) {
                                 : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 hover:border-[var(--border-accent)]"
                             }`}
                           >
-                            {/* Swatch medallion */}
-                            <div className="flex shrink-0 items-center -space-x-1.5">
-                              {preset.swatches.slice(0, 3).map((hex, idx) => (
-                                <span
-                                  key={idx}
-                                  className="h-7 w-7 rounded-full border border-white/25 shadow-md"
-                                  style={{ backgroundColor: hex }}
+                            {/* Swatch medallion or custom cloth thumbnail */}
+                            {preset.isCustom && preset.customBackgroundImage ? (
+                              <div className="relative h-9 w-12 shrink-0 overflow-hidden rounded-xl border border-white/25 shadow-md">
+                                <img
+                                  src={preset.customBackgroundImage}
+                                  alt={preset.nameZh}
+                                  className="h-full w-full object-cover"
                                 />
-                              ))}
-                            </div>
+                              </div>
+                            ) : (
+                              <div className="flex shrink-0 items-center -space-x-1.5">
+                                {preset.swatches.slice(0, 3).map((hex, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="h-7 w-7 rounded-full border border-white/25 shadow-md"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </div>
+                            )}
 
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
                                   {preset.nameZh}
                                 </span>
-                                <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
-                                  {preset.clothNameZh}
-                                </span>
+                                {preset.isCustom ? (
+                                  <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
+                                    {tr(locale, "自定义", "Custom", "カスタム")}
+                                  </span>
+                                ) : (
+                                  <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
+                                    {preset.clothNameZh}
+                                  </span>
+                                )}
                               </div>
                               <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-secondary)]">
                                 {preset.tagline}
@@ -535,6 +576,24 @@ export function AppShell({ children }: { children: ReactNode }) {
                           </button>
                         );
                       })}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playHoverTick(prefs.soundEnabled);
+                          setSheet(null);
+                          setStudioTab("cloth");
+                        }}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-accent)] bg-[var(--accent-soft)]/50 px-4 py-3 text-xs font-semibold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] active:scale-[0.99]"
+                      >
+                        <Plus className="h-4 w-4" />
+                        {tr(
+                          locale,
+                          "上传自定义桌布",
+                          "Upload Custom Cloth",
+                          "カスタムクロスをアップロード"
+                        )}
+                      </button>
                     </div>
                   ) : (
                     <ClothDetailControls
@@ -547,61 +606,96 @@ export function AppShell({ children }: { children: ReactNode }) {
                     />
                   )
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {localizedDecks.map((item) => {
-                      const isSelected = item.id === deck.id;
-                      const previewImg =
-                        getCardImagePath(item.id, "00-the-fool") ||
-                        item.backImage ||
-                        "/decks/rws/00-the-fool.webp";
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {localizedDecks.map((item) => {
+                        const isSelected = item.id === deck.id;
+                        const sampleSlug =
+                          item.availableSlugs?.[0] ?? "00-the-fool";
+                        const previewImg =
+                          getCardThumbPath(item.id, sampleSlug) ||
+                          getCardImagePath(item.id, sampleSlug) ||
+                          item.backImage ||
+                          withBasePath("/decks/rws/00-the-fool.webp");
 
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            soundEngine.playCardFlip(prefs.soundEnabled);
-                            setDeckId(item.id);
-                            setSheet(null);
-                          }}
-                          className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${
-                            isSelected
-                              ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_24px_var(--cloth-glow)]"
-                              : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 hover:border-[var(--border-accent)]"
-                          }`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div
-                              className={`relative h-20 ${item.aspectClass} shrink-0 overflow-hidden rounded-lg border border-[var(--border-accent)] bg-black/30 shadow-md`}
-                            >
-                              <img
-                                src={previewImg}
-                                alt={item.nameZh}
-                                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                                  {item.nameZh}
-                                </span>
-                                {isSelected && (
-                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)]">
-                                    <Check className="h-3 w-3" />
-                                  </span>
-                                )}
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playCardFlip(prefs.soundEnabled);
+                              setDeckId(item.id);
+                              setSheet(null);
+                            }}
+                            className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${
+                              isSelected
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_24px_var(--cloth-glow)]"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 hover:border-[var(--border-accent)]"
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div
+                                className={`relative h-20 ${item.aspectClass} shrink-0 overflow-hidden rounded-lg border border-[var(--border-accent)] bg-black/30 shadow-md`}
+                                style={
+                                  item.aspectRatio
+                                    ? { aspectRatio: String(item.aspectRatio) }
+                                    : undefined
+                                }
+                              >
+                                <img
+                                  src={previewImg}
+                                  alt={item.nameZh}
+                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                />
                               </div>
-                              <span className="mt-1 inline-block rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
-                                {item.badge}
-                              </span>
-                              <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                                {item.subtitle}
-                              </p>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="truncate font-display text-sm font-semibold text-[var(--text-primary)]">
+                                    {item.nameZh}
+                                  </span>
+                                  {isSelected && (
+                                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)]">
+                                      <Check className="h-3 w-3" />
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                  {item.isCustom && (
+                                    <span className="rounded-full border border-[var(--accent)]/60 bg-[var(--accent)]/20 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
+                                      {tr(locale, "自定义", "Custom", "カスタム")}
+                                    </span>
+                                  )}
+                                  <span className="inline-block rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
+                                    {item.badge}
+                                  </span>
+                                </div>
+                                <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                  {item.subtitle}
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                        </button>
-                      );
-                    })}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playHoverTick(prefs.soundEnabled);
+                        setSheet(null);
+                        setStudioTab("deck");
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-accent)] bg-[var(--accent-soft)]/50 px-4 py-3 text-xs font-semibold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] active:scale-[0.99]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      {tr(
+                        locale,
+                        "上传自定义卡组",
+                        "Upload Custom Deck",
+                        "カスタムデッキをアップロード"
+                      )}
+                    </button>
                   </div>
                 )}
               </div>
@@ -609,6 +703,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Custom Deck & Cloth Upload Studio Modal (accessible globally including /table) */}
+      <CustomStudioModal
+        open={studioTab !== null}
+        initialTab={studioTab ?? "deck"}
+        onClose={() => setStudioTab(null)}
+      />
     </div>
   );
 }
