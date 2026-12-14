@@ -12,6 +12,8 @@ import {
   AlertCircle,
   Wand2,
 } from "lucide-react";
+import { useUranai } from "@/context/UranaiProvider";
+import { tr } from "@/lib/i18n";
 
 export interface AiReadingCardInput {
   slotLabel: string;
@@ -100,6 +102,7 @@ export function TarotMarkdown({
   content: string;
   streaming?: boolean;
 }) {
+  const { locale } = useUranai();
   const lines = content.replace(/\r\n/g, "\n").split("\n");
   const blocks: React.ReactNode[] = [];
   let i = 0;
@@ -199,10 +202,10 @@ export function TarotMarkdown({
     }
 
     // Ordered list
-    if (/^\d+[.、)]\s+/.test(trimmed)) {
+    if (/^\d+[.．、)]\s+/.test(trimmed)) {
       const items: Array<{ num: string; text: string }> = [];
-      while (i < lines.length && /^\d+[.、)]\s+/.test(lines[i].trim())) {
-        const m = /^(\d+)[.、)]\s+(.+)$/.exec(lines[i].trim());
+      while (i < lines.length && /^\d+[.．、)]\s+/.test(lines[i].trim())) {
+        const m = /^(\d+)[.．、)]\s+(.+)$/.exec(lines[i].trim());
         if (m) {
           items.push({ num: m[1], text: m[2] });
         }
@@ -233,7 +236,7 @@ export function TarotMarkdown({
       const nextTrimmed = lines[i].trim();
       if (
         !nextTrimmed ||
-        /^(#{1,4}\s+|>\s?|[-*•]\s+|\d+[.、)]\s+|-{3,}|\*{3,}|_{3,})/.test(nextTrimmed)
+        /^(#{1,4}\s+|>\s?|[-*•]\s+|\d+[.．、)]\s+|-{3,}|\*{3,}|_{3,})/.test(nextTrimmed)
       ) {
         break;
       }
@@ -256,7 +259,12 @@ export function TarotMarkdown({
       {blocks}
       {streaming && (
         <span
-          aria-label="正在推演解读"
+          aria-label={tr(
+            locale,
+            "正在推演解读",
+            "Generating interpretation",
+            "リーディングを生成中"
+          )}
           className="ml-1 inline-flex items-center gap-1 align-middle text-[var(--uranai-accent)]"
         >
           <span className="inline-block h-3.5 w-1.5 animate-pulse rounded-full bg-[var(--uranai-accent)] shadow-[0_0_10px_var(--uranai-accent)]" />
@@ -289,6 +297,7 @@ export function AiInterpretationPanel({
   onInterpretationComplete,
   className = "",
 }: AiInterpretationPanelProps) {
+  const { locale } = useUranai();
   const [content, setContent] = useState<string>(initialInterpretation);
   const [streaming, setStreaming] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -358,6 +367,7 @@ export function AiInterpretationPanel({
           spreadName,
           cards,
           customAi,
+          locale,
         }),
         signal: controller.signal,
       });
@@ -374,11 +384,22 @@ export function AiInterpretationPanel({
           setNoApiKey(true);
           setErrorMessage(
             payload.message ||
-              "尚未配置 AI API Key。你可以在「设置」页面填写自定义 OpenAI 兼容接口密钥，或在服务器 .env 中配置 AI_API_KEY。"
+              tr(
+                locale,
+                "尚未配置 AI API Key。你可以在「设置」页面填写自定义 OpenAI 兼容接口密钥，或在服务器 .env 中配置 AI_API_KEY。",
+                "No AI API Key configured yet. Add your OpenAI-compatible key in Settings, or set AI_API_KEY in the server environment.",
+                "AI APIキーが未設定です。「設定」画面でカスタムAPIキーを入力するか、サーバー環境変数 AI_API_KEY を設定してください。"
+              )
           );
         } else {
           setErrorMessage(
-            payload.message || `AI 解读请求失败（HTTP ${response.status}），请检查配置后重试。`
+            payload.message ||
+              tr(
+                locale,
+                `AI 解读请求失败（HTTP ${response.status}），请检查配置后重试。`,
+                `AI reading request failed (HTTP ${response.status}). Check your settings and try again.`,
+                `AIリーディングの取得に失敗しました（HTTP ${response.status}）。設定をご確認のうえ再試行してください。`
+              )
           );
         }
         return;
@@ -386,7 +407,14 @@ export function AiInterpretationPanel({
 
       const reader = response.body?.getReader();
       if (!reader) {
-        setErrorMessage("未收到有效的流式解读数据。");
+        setErrorMessage(
+          tr(
+            locale,
+            "未收到有效的流式解读数据。",
+            "No valid streaming response received.",
+            "有効なストリーム応答を受信できませんでした。"
+          )
+        );
         return;
       }
 
@@ -443,7 +471,14 @@ export function AiInterpretationPanel({
         return;
       }
       setErrorMessage(
-        err instanceof Error ? err.message : "连接 AI 推理解读服务失败，请稍后重试。"
+        err instanceof Error
+          ? err.message
+          : tr(
+              locale,
+              "连接 AI 推理解读服务失败，请稍后重试。",
+              "Failed to connect to the AI reading service. Please try again shortly.",
+              "AIリーディングサービスへの接続に失敗しました。しばらくしてから再試行してください。"
+            )
       );
     } finally {
       isStreamingRef.current = false;
@@ -455,6 +490,7 @@ export function AiInterpretationPanel({
     category,
     customAi,
     disabled,
+    locale,
     mode,
     onInterpretationComplete,
     question,
@@ -482,14 +518,34 @@ export function AiInterpretationPanel({
           </div>
           <div>
             <h3 className="font-display text-base font-semibold tracking-wide text-[var(--uranai-text)]">
-              AI 深度推理解读
+              {tr(
+                locale,
+                "AI 深度推理解读",
+                "AI Deep Interpretation",
+                "AI 総合リーディング"
+              )}
             </h3>
             <p className="text-xs text-[var(--uranai-text-muted)]">
               {streaming
-                ? "正在编织牌阵象征与星象脉络…"
+                ? tr(
+                    locale,
+                    "正在编织牌阵象征与星象脉络…",
+                    "Weaving spread symbolism and celestial currents…",
+                    "カードの象徴と星の巡りを紡いでいます…"
+                  )
                 : hasContent
-                  ? "已结合问题、牌位与正逆位生成综合解析"
-                  : "结合提问语境与所有牌位联动，呈现定制化洞察"}
+                  ? tr(
+                      locale,
+                      "已结合问题、牌位与正逆位生成综合解析",
+                      "Synthesized from your question, positions & orientations",
+                      "問い・配置・正逆位置を踏まえた総合解説"
+                    )
+                  : tr(
+                      locale,
+                      "结合提问语境与所有牌位联动，呈现定制化洞察",
+                      "Tailored insight weaving your question with every drawn card",
+                      "あなたの問いと全てのカードの響き合いから深い洞察を導きます"
+                    )}
             </p>
           </div>
         </div>
@@ -499,17 +555,17 @@ export function AiInterpretationPanel({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--uranai-border)] bg-[var(--uranai-surface)] px-3 py-1.5 text-xs font-medium text-[var(--uranai-text-muted)] transition hover:border-[var(--uranai-border-strong)] hover:text-[var(--uranai-text)] active:scale-95"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--uranai-border)] bg-[var(--uranai-surface)] px-3 py-1.5 text-xs font-medium text-[var(--uranai-text-muted)] transition hover:border-[var(--uranai-border-strong)] hover:text-[var(--uranai-text)] active:scale-95"
             >
               {copied ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-[var(--uranai-accent)]" />
-                  已复制
+                  {tr(locale, "已复制", "Copied", "コピー済み")}
                 </>
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5" />
-                  复制
+                  {tr(locale, "复制", "Copy", "コピー")}
                 </>
               )}
             </button>
@@ -519,27 +575,32 @@ export function AiInterpretationPanel({
             <button
               type="button"
               onClick={handleStop}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--uranai-border-strong)] bg-[var(--uranai-accent-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--uranai-accent)] transition hover:brightness-110 active:scale-95"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--uranai-border-strong)] bg-[var(--uranai-accent-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--uranai-accent)] transition hover:brightness-110 active:scale-95"
             >
               <Square className="h-3 w-3 fill-current" />
-              停止生成
+              {tr(locale, "停止生成", "Stop", "停止")}
             </button>
           ) : (
             <button
               type="button"
               onClick={handleGenerate}
               disabled={disabled || cards.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--uranai-border-strong)] bg-[var(--uranai-accent)] px-4 py-2 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--uranai-accent-glow)] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--uranai-border-strong)] bg-[var(--uranai-accent)] px-4 py-2 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--uranai-accent-glow)] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {hasContent ? (
                 <>
                   <RefreshCw className="h-3.5 w-3.5" />
-                  重新解读
+                  {tr(locale, "重新解读", "Regenerate", "再解釈する")}
                 </>
               ) : (
                 <>
                   <Wand2 className="h-3.5 w-3.5" />
-                  开启 AI 深度推理解读
+                  {tr(
+                    locale,
+                    "开启 AI 深度推理解读",
+                    "Generate AI Reading",
+                    "AI 総合リーディングを開始"
+                  )}
                 </>
               )}
             </button>
@@ -560,7 +621,12 @@ export function AiInterpretationPanel({
             <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-[var(--uranai-accent)]" />
             <div className="flex-1 space-y-2.5">
               <p className="text-sm font-medium text-[var(--uranai-text)]">
-                尚未配置 AI 推理密钥
+                {tr(
+                  locale,
+                  "尚未配置 AI 推理密钥",
+                  "AI API Key Not Configured",
+                  "AI APIキーが未設定です"
+                )}
               </p>
               <p className="text-xs leading-relaxed text-[var(--uranai-text-muted)]">
                 {errorMessage}
@@ -570,7 +636,12 @@ export function AiInterpretationPanel({
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--uranai-border-strong)] bg-[var(--uranai-accent)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] transition hover:brightness-110"
               >
                 <KeyRound className="h-3.5 w-3.5" />
-                前往设置配置 AI 接口 →
+                {tr(
+                  locale,
+                  "前往设置配置 AI 接口 →",
+                  "Configure AI in Settings →",
+                  "設定でAI APIを構成する →"
+                )}
               </Link>
             </div>
           </div>
@@ -582,7 +653,14 @@ export function AiInterpretationPanel({
         <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-400/35 bg-rose-950/25 p-3.5 text-xs text-rose-200">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
           <div className="space-y-1">
-            <p className="font-medium">解牌传输遇到小波折</p>
+            <p className="font-medium">
+              {tr(
+                locale,
+                "解牌传输遇到小波折",
+                "Reading Interrupted",
+                "リーディング中にエラーが発生しました"
+              )}
+            </p>
             <p className="opacity-85 leading-relaxed">{errorMessage}</p>
           </div>
         </div>
@@ -593,7 +671,12 @@ export function AiInterpretationPanel({
         <div className="mt-4 flex items-center gap-3 rounded-xl border border-[var(--uranai-border)] bg-[var(--uranai-surface)] px-4 py-5">
           <div className="h-2.5 w-2.5 animate-ping rounded-full bg-[var(--uranai-accent)]" />
           <span className="text-sm text-[var(--uranai-text-muted)]">
-            星穹正在凝聚牌面意象，请稍候片刻…
+            {tr(
+              locale,
+              "星穹正在凝聚牌面意象，请稍候片刻…",
+              "The sanctuary is gathering your reading, please hold on…",
+              "星々の啓示を紡いでいます。少々お待ちください…"
+            )}
           </span>
         </div>
       )}

@@ -27,7 +27,77 @@ import {
   getProceduralFabricTiles,
   type GeneratedMaterialTiles,
 } from "@/lib/cloth-textures";
+import { useUranai } from "@/context/UranaiProvider";
+import {
+  localizeClothLighting,
+  localizeClothMaterial,
+  localizeClothMotif,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
+
+function localizeRealismPreset(
+  id: string,
+  fallbackName: string,
+  fallbackTagline: string,
+  locale: Locale
+): { name: string; tagline: string } {
+  switch (id) {
+    case "plush-velvet-altar":
+      return {
+        name: tr(locale, "极致拟真丝绒祭坛", "Plush Velvet Altar", "極上ベルベット祭壇"),
+        tagline: tr(
+          locale,
+          "浓密绒毛 · 自然褶皱 · 烛光微曳 · 星盘刺绣",
+          "Rich pile · Soft drape · Candlelight · Astrolabe",
+          "濃密パイル・自然な陰影・キャンドル光・星盤刺繍"
+        ),
+      };
+    case "royal-silk-brocade":
+      return {
+        name: tr(locale, "皇室暗纹提花锦缎", "Royal Silk Brocade", "ロイヤルシルク錦織"),
+        tagline: tr(
+          locale,
+          "宫廷提花 · 丝滑垂坠 · 神殿聚光 · 月相金线",
+          "Court brocade · Fluid folds · Spotlight · Lunar gold",
+          "宮廷織紋・滑らかなドレープ・スポット光・月相金糸"
+        ),
+      };
+    case "artisan-linen-studio":
+      return {
+        name: tr(locale, "古典博物粗织亚麻", "Artisan Woven Linen", "クラシック粗織りリネン"),
+        tagline: tr(
+          locale,
+          "经纬织纹 · 柔皱自然 · 穆夏花卉 · 温和采光",
+          "Crisp weave · Natural folds · Mucha flora · Soft light",
+          "経糸緯糸・穏やかな陰影・ミュシャ花草・柔らかな光"
+        ),
+      };
+    case "gilded-constellation":
+      return {
+        name: tr(locale, "织金星纱秘境", "Gilded Starlight Twill", "金糸星紗サンクチュアリ"),
+        tagline: tr(
+          locale,
+          "金丝斜纹 · 清冷月光 · 凯尔特结 · 星尘飘浮",
+          "Gold twill · Cool moonlight · Celtic knot · Stardust",
+          "金糸ツイル・澄んだ月光・ケルト文様・星屑の舞"
+        ),
+      };
+    case "minimal-quiet-suede":
+      return {
+        name: tr(locale, "极简静谧素麂皮", "Minimal Quiet Suede", "ミニマル静謐スエード"),
+        tagline: tr(
+          locale,
+          "温润哑光 · 轻柔起伏 · 纯素无纹 · 专注牌面",
+          "Matte suede · Gentle drape · Unadorned · Pure focus",
+          "マット質感・穏やかな起伏・無地仕上げ・カードに集中"
+        ),
+      };
+    default:
+      return { name: fallbackName, tagline: fallbackTagline };
+  }
+}
 
 export interface ClothDetailControlsProps {
   theme: ThemePreset;
@@ -117,6 +187,7 @@ export function ClothDetailControls({
   onChange,
   onApplyPreset,
 }: ClothDetailControlsProps) {
+  const { locale } = useUranai();
   const [tileMap, setTileMap] = useState<
     Partial<Record<ClothMaterialId, GeneratedMaterialTiles>>
   >({});
@@ -138,11 +209,13 @@ export function ClothDetailControls({
       CLOTH_MATERIALS[0],
     [detail.material]
   );
-  const activeLighting = useMemo(
-    () =>
-      CLOTH_LIGHTINGS.find((l) => l.id === detail.lighting) ??
-      CLOTH_LIGHTINGS[0],
-    [detail.lighting]
+  const activeMaterialText = useMemo(
+    () => localizeClothMaterial(activeMaterial.id, locale),
+    [activeMaterial.id, locale]
+  );
+  const activeLightingText = useMemo(
+    () => localizeClothLighting(detail.lighting, locale),
+    [detail.lighting, locale]
   );
 
   const clothGradient =
@@ -280,7 +353,12 @@ export function ClothDetailControls({
           <div className="flex items-start justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
               <Wand2 className="h-3 w-3 text-[#f0d27a]" />
-              实时材质预览 · {activeMaterial.nameZh}
+              {tr(
+                locale,
+                `实时材质预览 · ${activeMaterialText.name}`,
+                `Live Fabric · ${activeMaterialText.name}`,
+                `リアルタイム質感・${activeMaterialText.name}`
+              )}
             </span>
             <button
               type="button"
@@ -291,22 +369,32 @@ export function ClothDetailControls({
               className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/45 px-2.5 py-1 text-[11px] text-white/90 backdrop-blur-md transition hover:bg-black/65 active:scale-95"
             >
               <RotateCcw className="h-3 w-3" />
-              恢复默认
+              {tr(locale, "恢复默认", "Reset", "初期値に戻す")}
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-white/90">
             <span className="rounded-full bg-black/45 px-2 py-0.5 backdrop-blur-sm">
-              纹理 {detail.textureIntensity}%
+              {tr(
+                locale,
+                `纹理 ${detail.textureIntensity}%`,
+                `Texture ${detail.textureIntensity}%`,
+                `質感 ${detail.textureIntensity}%`
+              )}
             </span>
             <span className="rounded-full bg-black/45 px-2 py-0.5 backdrop-blur-sm">
-              褶皱 {detail.foldDepth}%
+              {tr(
+                locale,
+                `褶皱 ${detail.foldDepth}%`,
+                `Folds ${detail.foldDepth}%`,
+                `陰影 ${detail.foldDepth}%`
+              )}
             </span>
             <span className="rounded-full bg-black/45 px-2 py-0.5 backdrop-blur-sm">
-              {activeLighting.nameZh}
+              {activeLightingText.name}
             </span>
             {detail.goldTrim && (
               <span className="rounded-full bg-black/45 px-2 py-0.5 backdrop-blur-sm">
-                金线锁边
+                {tr(locale, "金线锁边", "Gold Trim", "金糸縁取り")}
               </span>
             )}
           </div>
@@ -317,15 +405,21 @@ export function ClothDetailControls({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-            一键拟真桌布方案
+            {tr(locale, "一键拟真桌布方案", "One-Tap Cloth Presets", "ワンタップ質感プリセット")}
           </span>
           <span className="text-[11px] text-[var(--text-muted)]">
-            快速切换高阶搭配
+            {tr(locale, "快速切换高阶搭配", "Curated fabric & lighting setups", "厳選された布地と光の組み合わせ")}
           </span>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {CLOTH_REALISM_PRESETS.map((preset) => {
             const active = isSameDetail(detail, preset.settings);
+            const localizedPreset = localizeRealismPreset(
+              preset.id,
+              preset.nameZh,
+              preset.tagline,
+              locale
+            );
             return (
               <button
                 key={preset.id}
@@ -342,7 +436,7 @@ export function ClothDetailControls({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    {preset.nameZh}
+                    {localizedPreset.name}
                   </span>
                   {active && (
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)]">
@@ -351,7 +445,7 @@ export function ClothDetailControls({
                   )}
                 </div>
                 <span className="mt-0.5 line-clamp-1 text-[10px] text-[var(--text-muted)]">
-                  {preset.tagline}
+                  {localizedPreset.tagline}
                 </span>
               </button>
             );
@@ -361,18 +455,19 @@ export function ClothDetailControls({
 
       {/* 3. Fabric Material Selector with Live Micro-Weave Thumbnails */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-            织物肌理材质
+        <div className="flex items-center justify-between gap-2">
+          <span className="shrink-0 text-xs font-semibold tracking-wide text-[var(--text-primary)]">
+            {tr(locale, "织物肌理材质", "Fabric Material", "織物・生地の質感")}
           </span>
-          <span className="text-[11px] text-[var(--text-muted)]">
-            {activeMaterial.desc}
+          <span className="truncate text-[11px] text-[var(--text-muted)]">
+            {activeMaterialText.desc}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {CLOTH_MATERIALS.map((mat) => {
             const active = detail.material === mat.id;
             const matTiles = tileMap[mat.id];
+            const matText = localizeClothMaterial(mat.id, locale);
             return (
               <button
                 key={mat.id}
@@ -422,10 +517,10 @@ export function ClothDetailControls({
                   )}
                 </div>
                 <span className="text-xs font-semibold text-[var(--text-primary)]">
-                  {mat.nameZh}
+                  {matText.name}
                 </span>
-                <span className="text-[10px] text-[var(--text-muted)]">
-                  {mat.nameEn}
+                <span className="line-clamp-1 text-[10px] text-[var(--text-muted)]">
+                  {locale === "en" ? matText.desc : mat.nameEn}
                 </span>
               </button>
             );
@@ -438,16 +533,17 @@ export function ClothDetailControls({
         {/* Motif */}
         <div className="space-y-2">
           <span className="block text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-            金线刺绣图腾
+            {tr(locale, "金线刺绣图腾", "Embroidered Motif", "金糸刺繍モチーフ")}
           </span>
           <div className="flex flex-wrap gap-1.5">
             {CLOTH_MOTIFS.map((m) => {
               const active = detail.motif === m.id;
+              const motifText = localizeClothMotif(m.id, locale);
               return (
                 <button
                   key={m.id}
                   type="button"
-                  title={m.desc}
+                  title={motifText.desc}
                   onClick={() => {
                     soundEngine.playHoverTick(soundEnabled);
                     const nextPatch: Partial<ClothDetailSettings> = {
@@ -464,7 +560,7 @@ export function ClothDetailControls({
                       : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-accent)]"
                   }`}
                 >
-                  {m.nameZh}
+                  {motifText.name}
                 </button>
               );
             })}
@@ -474,16 +570,17 @@ export function ClothDetailControls({
         {/* Lighting */}
         <div className="space-y-2">
           <span className="block text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-            桌面环境光照
+            {tr(locale, "桌面环境光照", "Ambient Lighting", "テーブル照明")}
           </span>
           <div className="grid grid-cols-2 gap-1.5">
             {CLOTH_LIGHTINGS.map((light) => {
               const active = detail.lighting === light.id;
+              const lightText = localizeClothLighting(light.id, locale);
               return (
                 <button
                   key={light.id}
                   type="button"
-                  title={light.desc}
+                  title={lightText.desc}
                   onClick={() => {
                     soundEngine.playHoverTick(soundEnabled);
                     onChange({ lighting: light.id });
@@ -495,7 +592,7 @@ export function ClothDetailControls({
                   }`}
                 >
                   <LightingIcon id={light.id} className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{light.nameZh}</span>
+                  <span className="truncate">{lightText.name}</span>
                 </button>
               );
             })}
@@ -506,38 +603,43 @@ export function ClothDetailControls({
       {/* 5. Five Precision Tactile Realism Sliders */}
       <div className="space-y-2">
         <span className="block text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-          拟真光学与质感精调
+          {tr(locale, "拟真光学与质感精调", "Precision Realism Controls", "質感・光学の微調整")}
         </span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <SliderRow
-            label="织物纹理质感"
-            hint="绒毛 / 经纬纤维清晰度"
+            label={tr(locale, "织物纹理质感", "Weave Texture", "織物の質感")}
+            hint={tr(locale, "绒毛 / 经纬纤维清晰度", "Pile & fiber clarity", "起毛・繊維の繊細さ")}
             value={detail.textureIntensity}
             onChange={(v) => onChange({ textureIntensity: v })}
           />
           <SliderRow
-            label="立体褶皱垂坠"
-            hint="桌布铺展起伏明暗"
+            label={tr(locale, "立体褶皱垂坠", "Drape & Folds", "立体ドレープ陰影")}
+            hint={tr(locale, "桌布铺展起伏明暗", "Cloth contour & shadow depth", "布のたわみと陰影の深さ")}
             value={detail.foldDepth}
             onChange={(v) => onChange({ foldDepth: v })}
           />
           <SliderRow
-            label="刺绣暗纹显影"
-            hint="金线图腾浮雕浓度"
+            label={tr(locale, "刺绣暗纹显影", "Motif Visibility", "刺繍モチーフの濃さ")}
+            hint={tr(locale, "金线图腾浮雕浓度", "Gold thread relief intensity", "金糸紋様の浮き上がり")}
             value={detail.motifOpacity}
             disabled={detail.motif === "minimal"}
             onChange={(v) => onChange({ motifOpacity: v })}
           />
           <SliderRow
-            label="桌缘暗角氛围"
-            hint="四周深邃聚光压暗"
+            label={tr(locale, "桌缘暗角氛围", "Edge Vignette", "周囲のビネット暗角")}
+            hint={tr(locale, "四周深邃聚光压暗", "Outer frame shadow depth", "テーブル端の深い陰影")}
             value={detail.vignetteStrength}
             onChange={(v) => onChange({ vignetteStrength: v })}
           />
           <div className="sm:col-span-2">
             <SliderRow
-              label="星尘浮光粒子"
-              hint="桌布上方漂浮的星尘、萤火或纸尘密度（0% 完全关闭）"
+              label={tr(locale, "星尘浮光粒子", "Ambient Particles", "星屑パーティクル")}
+              hint={tr(
+                locale,
+                "桌布上方漂浮的星尘、萤火或纸尘密度（0% 完全关闭）",
+                "Floating stardust, fireflies, or motes density (0% turns off)",
+                "布の上に舞う星屑・蛍火・紙塵の密度（0%でオフ）"
+              )}
               value={detail.particleDensity}
               onChange={(v) => onChange({ particleDensity: v })}
             />
@@ -561,10 +663,20 @@ export function ClothDetailControls({
             <Frame className="h-4 w-4 shrink-0 text-[var(--accent)]" />
             <div className="min-w-0">
               <div className="text-xs font-medium text-[var(--text-primary)]">
-                桌布金线锁边与四角星徽
+                {tr(
+                  locale,
+                  "桌布金线锁边与四角星徽",
+                  "Gold-Stitched Trim & Corner Crests",
+                  "金糸の縁取り＆四隅の星章"
+                )}
               </div>
               <div className="truncate text-[10px] text-[var(--text-muted)]">
-                祭坛边沿手工金丝双线车缝与角饰
+                {tr(
+                  locale,
+                  "祭坛边沿手工金丝双线车缝与角饰",
+                  "Double-stitched metallic trim along the altar border",
+                  "祭壇の縁を彩る手縫い風ダブル金糸ステッチ"
+                )}
               </div>
             </div>
           </div>
@@ -599,10 +711,20 @@ export function ClothDetailControls({
             <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent)]" />
             <div className="min-w-0">
               <div className="text-xs font-medium text-[var(--text-primary)]">
-                指尖 / 陀螺仪绒面追光
+                {tr(
+                  locale,
+                  "指尖 / 陀螺仪绒面追光",
+                  "Interactive Velvet Sheen",
+                  "指先・ジャイロ連動ベルベット光沢"
+                )}
               </div>
               <div className="truncate text-[10px] text-[var(--text-muted)]">
-                随手势移动或手机倾斜流动丝绒反光
+                {tr(
+                  locale,
+                  "随手势移动或手机倾斜流动丝绒反光",
+                  "Dynamic specular sheen following touch or device tilt",
+                  "指の動きやスマホの傾きに追従する柔らかな光沢"
+                )}
               </div>
             </div>
           </div>

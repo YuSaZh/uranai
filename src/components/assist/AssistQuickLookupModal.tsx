@@ -20,7 +20,16 @@ import {
   X,
 } from "lucide-react";
 import type { DeckDefinition, SuitType, TarotCard } from "@/types/tarot";
+import { useUranai } from "@/context/UranaiProvider";
 import { getCardImagePath, getCardThumbPath } from "@/data/decks";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  localizeSuit,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import type { AssistQuickLookupTarget, AssistReadingTab } from "./types";
 
@@ -35,51 +44,53 @@ export interface AssistQuickLookupModalProps {
   onInspect3D: (card: TarotCard, reversed: boolean) => void;
 }
 
-const SUIT_LABEL_MAP: Record<SuitType, { label: string; symbol: string }> = {
-  major: { label: "大阿卡纳", symbol: "✦" },
-  wands: { label: "权杖 · 小阿卡纳", symbol: "🜂" },
-  cups: { label: "圣杯 · 小阿卡纳", symbol: "🜄" },
-  swords: { label: "宝剑 · 小阿卡纳", symbol: "🜁" },
-  pentacles: { label: "星币 · 小阿卡纳", symbol: "🜃" },
+const SUIT_SYMBOLS: Record<SuitType, string> = {
+  major: "✦",
+  wands: "🜂",
+  cups: "🜄",
+  swords: "🜁",
+  pentacles: "🜃",
 };
 
-const READING_TABS: Array<{
+function getReadingTabs(locale: Locale): Array<{
   id: AssistReadingTab;
   label: string;
   heading: string;
   Icon: typeof BookOpen;
-}> = [
-  {
-    id: "general",
-    label: "基础牌义",
-    heading: "核心牌义解析",
-    Icon: BookOpen,
-  },
-  {
-    id: "love",
-    label: "爱情",
-    heading: "情感与人际启示",
-    Icon: Heart,
-  },
-  {
-    id: "career",
-    label: "事业",
-    heading: "事业与学业指引",
-    Icon: Briefcase,
-  },
-  {
-    id: "wealth",
-    label: "财富",
-    heading: "财务与资源流动",
-    Icon: Coins,
-  },
-  {
-    id: "advice",
-    label: "行动指引",
-    heading: "当下可行建议",
-    Icon: Compass,
-  },
-];
+}> {
+  return [
+    {
+      id: "general",
+      label: tr(locale, "基础牌义", "Meaning", "基本解説"),
+      heading: tr(locale, "核心牌义解析", "Core Meaning", "コア解説"),
+      Icon: BookOpen,
+    },
+    {
+      id: "love",
+      label: tr(locale, "爱情", "Love", "恋愛"),
+      heading: tr(locale, "情感与人际启示", "Love & Relationships", "恋愛・人間関係の啓示"),
+      Icon: Heart,
+    },
+    {
+      id: "career",
+      label: tr(locale, "事业", "Career", "仕事"),
+      heading: tr(locale, "事业与学业指引", "Career & Study", "仕事・学業の指針"),
+      Icon: Briefcase,
+    },
+    {
+      id: "wealth",
+      label: tr(locale, "财富", "Wealth", "金運"),
+      heading: tr(locale, "财务与资源流动", "Finances & Resources", "金運・豊かさの流れ"),
+      Icon: Coins,
+    },
+    {
+      id: "advice",
+      label: tr(locale, "行动指引", "Advice", "アドバイス"),
+      heading: tr(locale, "当下可行建议", "Actionable Guidance", "今すぐできる行動指針"),
+      Icon: Compass,
+    },
+  ];
+}
 
 const REVERSED_PILL_STYLE: React.CSSProperties = {
   borderColor: "color-mix(in srgb, #f59e0b 48%, transparent)",
@@ -99,12 +110,12 @@ const REMOVE_BTN_STYLE: React.CSSProperties = {
   color: "color-mix(in srgb, #f43f5e 66%, var(--text-primary))",
 };
 
-function getMinorCode(number: number): string {
+function getMinorCode(number: number, locale: Locale): string {
   if (number === 1) return "A";
-  if (number === 11) return "侍";
-  if (number === 12) return "骑";
-  if (number === 13) return "后";
-  if (number === 14) return "王";
+  if (number === 11) return tr(locale, "侍", "P", "P");
+  if (number === 12) return tr(locale, "骑", "Kn", "Kn");
+  if (number === 13) return tr(locale, "后", "Q", "Q");
+  if (number === 14) return tr(locale, "王", "K", "K");
   return String(number);
 }
 
@@ -129,6 +140,8 @@ function getTabContent(
 
 interface LookupCardThumbProps {
   card: TarotCard;
+  displayName: string;
+  locale: Locale;
   deck: DeckDefinition;
   reversed: boolean;
   onInspect: () => void;
@@ -136,6 +149,8 @@ interface LookupCardThumbProps {
 
 function LookupCardThumb({
   card,
+  displayName,
+  locale,
   deck,
   reversed,
   onInspect,
@@ -152,7 +167,7 @@ function LookupCardThumb({
 
   const activeSrc =
     stage === "thumb" ? thumbSrc : stage === "full" ? fullSrc : null;
-  const suitMeta = SUIT_LABEL_MAP[card.suit];
+  const suitSymbol = SUIT_SYMBOLS[card.suit];
 
   const handleError = () => {
     if (stage === "thumb" && fullSrc && fullSrc !== thumbSrc) {
@@ -166,8 +181,18 @@ function LookupCardThumb({
     <button
       type="button"
       onClick={onInspect}
-      title="点击进入 360° 赏析"
-      aria-label={`进入 ${card.nameZh} 360° 赏析`}
+      title={tr(
+        locale,
+        "点击进入 360° 赏析",
+        "Open 360° 3D Inspector",
+        "クリックして360°鑑賞へ"
+      )}
+      aria-label={tr(
+        locale,
+        `进入 ${displayName} 360° 赏析`,
+        `Inspect ${displayName} in 360°`,
+        `${displayName}を360°鑑賞する`
+      )}
       className={`group relative ${deck.aspectClass} w-[76px] shrink-0 overflow-hidden rounded-xl border bg-[#0f0d16] shadow-[0_8px_22px_rgba(0,0,0,0.34)] transition hover:scale-[1.03] active:scale-95 sm:w-[88px] ${
         reversed ? "border-amber-500/60" : "border-[var(--border-accent)]"
       }`}
@@ -175,7 +200,7 @@ function LookupCardThumb({
       {activeSrc ? (
         <img
           src={activeSrc}
-          alt={`${card.nameZh} (${card.nameEn})`}
+          alt={displayName}
           decoding="async"
           onError={handleError}
           className={`h-full w-full object-cover transition-transform duration-500 ease-out ${
@@ -189,11 +214,11 @@ function LookupCardThumb({
           }`}
         >
           <span className="font-display text-[9px] tracking-[0.18em] text-[#e7ca7b]/85">
-            {card.romanNumeral ?? getMinorCode(card.number)}
+            {card.romanNumeral ?? getMinorCode(card.number, locale)}
           </span>
-          <span className="text-base text-[#f0d27a]">{suitMeta.symbol}</span>
+          <span className="text-base text-[#f0d27a]">{suitSymbol}</span>
           <span className="font-display text-[10px] font-semibold text-[#f7ebd2] line-clamp-1">
-            {card.nameZh}
+            {displayName}
           </span>
         </div>
       )}
@@ -215,6 +240,7 @@ export function AssistQuickLookupModal({
   onRemoveSelected,
   onInspect3D,
 }: AssistQuickLookupModalProps): React.ReactElement | null {
+  const { locale } = useUranai();
   const [mounted, setMounted] = useState(false);
   const [localReversed, setLocalReversed] = useState(false);
   const [appliedReversed, setAppliedReversed] = useState(false);
@@ -267,10 +293,14 @@ export function AssistQuickLookupModal({
   if (!mounted) return null;
 
   const card = target?.card ?? null;
+  const localizedCard = card ? localizeCard(card, locale) : null;
+  const displayName = card ? getCardDisplayName(card, locale) : "";
+  const secondaryName = card ? getCardSecondaryName(card, locale) : "";
   const isInSpread = Boolean(target?.selectedUid);
   const needsSync = isInSpread && localReversed !== appliedReversed;
+  const readingTabs = getReadingTabs(locale);
   const activeTabMeta =
-    READING_TABS.find((t) => t.id === activeTab) ?? READING_TABS[0];
+    readingTabs.find((t) => t.id === activeTab) ?? readingTabs[0];
 
   const handleTogglePreviewOrientation = (nextReversed: boolean) => {
     if (localReversed === nextReversed) return;
@@ -302,7 +332,7 @@ export function AssistQuickLookupModal({
 
   return createPortal(
     <AnimatePresence>
-      {target && card ? (
+      {target && card && localizedCard ? (
         <div
           className="fixed inset-0 z-[110] flex items-end justify-center sm:items-center sm:p-5"
           onPointerDown={(e) => e.stopPropagation()}
@@ -321,7 +351,12 @@ export function AssistQuickLookupModal({
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label={`${card.nameZh} 单牌基础速查`}
+            aria-label={tr(
+              locale,
+              `${displayName} 单牌基础速查`,
+              `${displayName} Quick Lookup`,
+              `${displayName} クイック辞典`
+            )}
             initial={{ opacity: 0, y: 36, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 28, scale: 0.98 }}
@@ -336,6 +371,8 @@ export function AssistQuickLookupModal({
               <div className="flex items-start gap-3.5">
                 <LookupCardThumb
                   card={card}
+                  displayName={displayName}
+                  locale={locale}
                   deck={deck}
                   reversed={localReversed}
                   onInspect={handleInspect}
@@ -347,16 +384,21 @@ export function AssistQuickLookupModal({
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--accent-strong)]">
                         <span aria-hidden="true">
-                          {SUIT_LABEL_MAP[card.suit].symbol}
+                          {SUIT_SYMBOLS[card.suit]}
                         </span>
                         {card.arcana === "major"
-                          ? `${SUIT_LABEL_MAP.major.label} · ${card.romanNumeral ?? card.number}`
-                          : `${SUIT_LABEL_MAP[card.suit].label} · ${getMinorCode(card.number)}`}
+                          ? `${localizeSuit("major", locale)} · ${card.romanNumeral ?? card.number}`
+                          : `${localizeSuit(card.suit, locale)} · ${getMinorCode(card.number, locale)}`}
                       </span>
 
                       {target.slotLabel ? (
                         <span className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 px-2 py-0.5 text-[10px] font-medium text-[var(--text-primary)]">
-                          牌位：{target.slotLabel}
+                          {tr(
+                            locale,
+                            `牌位：${target.slotLabel}`,
+                            `Slot: ${target.slotLabel}`,
+                            `配置：${target.slotLabel}`
+                          )}
                         </span>
                       ) : null}
                     </div>
@@ -364,14 +406,19 @@ export function AssistQuickLookupModal({
                     <button
                       type="button"
                       onClick={onClose}
-                      aria-label="关闭速查弹窗"
+                      aria-label={tr(
+                        locale,
+                        "关闭速查弹窗",
+                        "Close quick lookup",
+                        "クイック辞典を閉じる"
+                      )}
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-90"
                     >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
 
-                  {/* Card Title (ZH + EN) */}
+                  {/* Card Title */}
                   <div>
                     <h2 className="font-display text-xl font-bold tracking-wide text-[var(--text-primary)] sm:text-2xl">
                       {card.romanNumeral ? (
@@ -379,10 +426,10 @@ export function AssistQuickLookupModal({
                           {card.romanNumeral}
                         </span>
                       ) : null}
-                      {card.nameZh}
+                      {displayName}
                     </h2>
                     <p className="truncate text-[11px] tracking-[0.18em] text-[var(--text-muted)] uppercase">
-                      {card.nameEn}
+                      {secondaryName}
                     </p>
                   </div>
 
@@ -390,11 +437,21 @@ export function AssistQuickLookupModal({
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
                       <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                      元素：{card.element}
+                      {tr(
+                        locale,
+                        `元素：${localizedCard.element}`,
+                        `Element: ${localizedCard.element}`,
+                        `元素：${localizedCard.element}`
+                      )}
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
                       <Orbit className="h-3 w-3 text-[var(--accent)]" />
-                      占星：{card.astrology}
+                      {tr(
+                        locale,
+                        `占星：${localizedCard.astrology}`,
+                        `Astrology: ${localizedCard.astrology}`,
+                        `占星術：${localizedCard.astrology}`
+                      )}
                     </span>
                     <button
                       type="button"
@@ -402,7 +459,7 @@ export function AssistQuickLookupModal({
                       className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
                     >
                       <Rotate3d className="h-3 w-3" />
-                      360° 赏析
+                      {tr(locale, "360° 赏析", "360° View", "360° 鑑賞")}
                     </button>
                   </div>
                 </div>
@@ -412,7 +469,12 @@ export function AssistQuickLookupModal({
               <div className="mt-3.5 flex items-center gap-2">
                 <div
                   role="group"
-                  aria-label="正逆位牌义对照切换"
+                  aria-label={tr(
+                    locale,
+                    "正逆位牌义对照切换",
+                    "Toggle upright or reversed meaning",
+                    "正位置・逆位置の意味を切替"
+                  )}
                   className="grid flex-1 grid-cols-2 gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-1"
                 >
                   <button
@@ -426,7 +488,7 @@ export function AssistQuickLookupModal({
                         : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    正位 · Upright
+                    {tr(locale, "正位 · Upright", "Upright", "正位置 · Upright")}
                   </button>
                   <button
                     type="button"
@@ -439,7 +501,7 @@ export function AssistQuickLookupModal({
                         : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    逆位 · Reversed
+                    {tr(locale, "逆位 · Reversed", "Reversed", "逆位置 · Reversed")}
                   </button>
                 </div>
               </div>
@@ -447,9 +509,11 @@ export function AssistQuickLookupModal({
               {isInSpread ? (
                 <div className="mt-2 flex items-center justify-between text-[11px]">
                   <span className="text-[var(--text-muted)]">
-                    当前牌阵中状态：
+                    {tr(locale, "当前牌阵中状态：", "In spread: ", "スプレッド内の状態：")}
                     <strong className="font-semibold text-[var(--text-primary)]">
-                      {appliedReversed ? "逆位" : "正位"}
+                      {appliedReversed
+                        ? tr(locale, "逆位", "Reversed", "逆位置")
+                        : tr(locale, "正位", "Upright", "正位置")}
                     </strong>
                   </span>
                   {needsSync ? (
@@ -457,7 +521,12 @@ export function AssistQuickLookupModal({
                       className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
                       style={REVERSED_PILL_STYLE}
                     >
-                      已切换预览 · 底部可一键同步
+                      {tr(
+                        locale,
+                        "已切换预览 · 底部可一键同步",
+                        "Preview changed · sync below",
+                        "プレビュー切替済・下で同期"
+                      )}
                     </span>
                   ) : justSynced ? (
                     <span
@@ -465,7 +534,7 @@ export function AssistQuickLookupModal({
                       style={UPRIGHT_PILL_STYLE}
                     >
                       <Check className="h-3 w-3" />
-                      已同步至牌阵
+                      {tr(locale, "已同步至牌阵", "Synced to spread", "スプレッドに同期済")}
                     </span>
                   ) : null}
                 </div>
@@ -477,12 +546,14 @@ export function AssistQuickLookupModal({
               {/* Keywords Pills */}
               <div>
                 <p className="mb-2 text-[11px] font-medium tracking-[0.18em] text-[var(--accent)] uppercase">
-                  {localReversed ? "逆位核心关键词" : "正位核心关键词"}
+                  {localReversed
+                    ? tr(locale, "逆位核心关键词", "Reversed Keywords", "逆位置キーワード")
+                    : tr(locale, "正位核心关键词", "Upright Keywords", "正位置キーワード")}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {(localReversed
-                    ? card.keywordsReversed
-                    : card.keywordsUpright
+                    ? localizedCard.keywordsReversed
+                    : localizedCard.keywordsUpright
                   ).map((kw) => (
                     <span
                       key={kw}
@@ -503,10 +574,15 @@ export function AssistQuickLookupModal({
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/72 p-3.5 sm:p-4 space-y-3">
                 <div
                   role="tablist"
-                  aria-label="五维基础解读"
+                  aria-label={tr(
+                    locale,
+                    "五维基础解读",
+                    "Five-dimension card meanings",
+                    "5次元カード解説"
+                  )}
                   className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
                 >
-                  {READING_TABS.map(({ id, label, Icon }) => {
+                  {readingTabs.map(({ id, label, Icon }) => {
                     const active = activeTab === id;
                     return (
                       <button
@@ -543,11 +619,13 @@ export function AssistQuickLookupModal({
                       {activeTabMeta.heading}
                     </h3>
                     <span className="text-[10px] text-[var(--text-muted)]">
-                      {localReversed ? "逆位解读" : "正位解读"}
+                      {localReversed
+                        ? tr(locale, "逆位解读", "Reversed", "逆位置の解釈")
+                        : tr(locale, "正位解读", "Upright", "正位置の解釈")}
                     </span>
                   </div>
                   <p className="text-sm leading-7 text-[var(--text-primary)]">
-                    {getTabContent(card, activeTab, localReversed)}
+                    {getTabContent(localizedCard, activeTab, localReversed)}
                   </p>
                 </motion.div>
               </div>
@@ -559,10 +637,20 @@ export function AssistQuickLookupModal({
                   className="mx-auto mb-1 h-4 w-4 text-[var(--accent)] opacity-75"
                 />
                 <p className="font-display text-sm italic leading-relaxed tracking-wide text-[var(--text-primary)]">
-                  “{card.affirmation}”
+                  {tr(
+                    locale,
+                    `“${localizedCard.affirmation}”`,
+                    `“${localizedCard.affirmation}”`,
+                    `「${localizedCard.affirmation}」`
+                  )}
                 </p>
                 <footer className="mt-1 text-[10px] tracking-[0.2em] text-[var(--text-muted)] uppercase">
-                  疗愈肯定语 · Affirmation
+                  {tr(
+                    locale,
+                    "疗愈肯定语 · Affirmation",
+                    "Healing Affirmation",
+                    "癒しのアファメーション · Affirmation"
+                  )}
                 </footer>
               </blockquote>
             </div>
@@ -583,8 +671,12 @@ export function AssistQuickLookupModal({
                     <RotateCw className="h-4 w-4 shrink-0" />
                     <span>
                       {needsSync
-                        ? `同步为${localReversed ? "逆位" : "正位"}`
-                        : `翻转为${appliedReversed ? "正位" : "逆位"}`}
+                        ? localReversed
+                          ? tr(locale, "同步为逆位", "Sync as Reversed", "逆位置に同期")
+                          : tr(locale, "同步为正位", "Sync as Upright", "正位置に同期")
+                        : appliedReversed
+                          ? tr(locale, "翻转为正位", "Flip to Upright", "正位置に反転")
+                          : tr(locale, "翻转为逆位", "Flip to Reversed", "逆位置に反転")}
                     </span>
                   </button>
 
@@ -600,7 +692,7 @@ export function AssistQuickLookupModal({
                     className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-semibold transition hover:brightness-110 active:scale-[0.98] sm:text-sm"
                   >
                     <Trash2 className="h-4 w-4 shrink-0" />
-                    <span>移出牌阵</span>
+                    <span>{tr(locale, "移出牌阵", "Remove Card", "スプレッドから外す")}</span>
                   </button>
                 </div>
               ) : (
@@ -615,7 +707,7 @@ export function AssistQuickLookupModal({
                     className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl border border-[var(--accent)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_18px_var(--cloth-glow)] transition hover:brightness-105 active:scale-[0.98] sm:text-sm"
                   >
                     <Plus className="h-4 w-4 shrink-0" />
-                    <span>以正位加入解牌</span>
+                    <span>{tr(locale, "以正位加入解牌", "Add Upright", "正位置で追加")}</span>
                   </button>
 
                   <button
@@ -629,7 +721,7 @@ export function AssistQuickLookupModal({
                     className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-semibold transition hover:brightness-110 active:scale-[0.98] sm:text-sm"
                   >
                     <Plus className="h-4 w-4 shrink-0" />
-                    <span>以逆位加入解牌</span>
+                    <span>{tr(locale, "以逆位加入解牌", "Add Reversed", "逆位置で追加")}</span>
                   </button>
                 </div>
               )}

@@ -1,3 +1,4 @@
+export type Locale = "zh" | "en" | "ja";
 export type ArcanaType = "major" | "minor";
 export type SuitType = "major" | "wands" | "cups" | "swords" | "pentacles";
 export type DeckId = "rider-waite" | "mucha-hamster";
@@ -193,6 +194,7 @@ export interface DeckPoolConfig {
 }
 
 export interface UserPreferences {
+  locale?: Locale;
   themeId: ThemeId;
   deckId: DeckId;
   soundEnabled: boolean;

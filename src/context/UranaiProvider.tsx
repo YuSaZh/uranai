@@ -10,6 +10,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import type {
   AiConfig,
@@ -17,6 +18,7 @@ import type {
   DeckDefinition,
   DeckId,
   DeckPoolConfig,
+  Locale,
   ReadingRecord,
   ThemeId,
   ThemePreset,
@@ -25,6 +27,14 @@ import type {
 import { sanitizeDeckPool } from "@/lib/deck-pool";
 import { getThemeById } from "@/data/themes";
 import { getDeckById } from "@/data/decks";
+import {
+  LOCALE_META,
+  detectBrowserLocale,
+  getQueryLocale,
+  localizeDeck,
+  localizeTheme,
+  tr,
+} from "@/lib/i18n";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import {
   DEFAULT_AI_CONFIG,
@@ -53,6 +63,7 @@ export interface AuthActionResult {
 }
 
 export interface UranaiContextValue {
+  locale: Locale;
   prefs: UserPreferences;
   theme: ThemePreset;
   deck: DeckDefinition;
@@ -63,6 +74,7 @@ export interface UranaiContextValue {
   supabaseEnabled: boolean;
   syncState: SyncState;
   syncError: string | null;
+  setLocale: (locale: Locale) => void;
   setThemeId: (themeId: ThemeId) => void;
   setDeckId: (deckId: DeckId) => void;
   updatePrefs: (patch: Partial<UserPreferences>) => void;
@@ -81,6 +93,12 @@ export interface UranaiContextValue {
 }
 
 const UranaiContext = createContext<UranaiContextValue | null>(null);
+
+const DOCUMENT_TITLES: Record<Locale, string> = {
+  zh: "Uranai · 星穹塔罗占卜殿",
+  en: "Uranai · Celestial Tarot Sanctuary",
+  ja: "Uranai · 星穹タロット神殿",
+};
 
 function getAccentContrast(themeId: ThemeId): string {
   if (themeId === "parchment-linen" || themeId === "lunar-ink") {
@@ -107,7 +125,12 @@ function applyThemeToDocument(theme: ThemePreset): void {
 }
 
 export function UranaiProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFS);
+  const [detectedLocale, setDetectedLocale] = useState<Locale>("zh");
+  const [queryOverrideLocale, setQueryOverrideLocale] = useState<
+    Locale | undefined
+  >(undefined);
   const [aiConfig, setAiConfigState] = useState<AiConfig>(DEFAULT_AI_CONFIG);
   const [readings, setReadings] = useState<ReadingRecord[]>([]);
   const [hydrated, setHydrated] = useState<boolean>(false);
@@ -118,21 +141,68 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
 
   const supabaseEnabled = isSupabaseConfigured();
 
+  const locale: Locale = queryOverrideLocale ?? prefs.locale ?? detectedLocale;
+
   const prefsRef = useRef<UserPreferences>(prefs);
   const readingsRef = useRef<ReadingRecord[]>(readings);
   const userRef = useRef<User | null>(user);
+  const localeRef = useRef<Locale>(locale);
 
   prefsRef.current = prefs;
   readingsRef.current = readings;
   userRef.current = user;
+  localeRef.current = locale;
 
-  const theme = useMemo(() => getThemeById(prefs.themeId), [prefs.themeId]);
-  const deck = useMemo(() => getDeckById(prefs.deckId), [prefs.deckId]);
+  const theme = useMemo(
+    () => localizeTheme(getThemeById(prefs.themeId), locale),
+    [prefs.themeId, locale]
+  );
+  const deck = useMemo(
+    () => localizeDeck(getDeckById(prefs.deckId), locale),
+    [prefs.deckId, locale]
+  );
 
   // Apply CSS custom properties whenever theme changes
   useEffect(() => {
     applyThemeToDocument(theme);
   }, [theme]);
+
+  // Keep <html lang> and document.title synced with active locale across streaming metadata & route changes
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+
+    const syncDocumentLocale = () => {
+      const activeLocale = localeRef.current;
+      const expectedLang = LOCALE_META[activeLocale].htmlLang;
+      const expectedTitle = DOCUMENT_TITLES[activeLocale];
+      if (document.documentElement.lang !== expectedLang) {
+        document.documentElement.lang = expectedLang;
+      }
+      if (document.title !== expectedTitle) {
+        document.title = expectedTitle;
+      }
+    };
+
+    syncDocumentLocale();
+    const rafId = window.requestAnimationFrame(syncDocumentLocale);
+
+    let observer: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined" && document.head) {
+      observer = new MutationObserver(() => {
+        syncDocumentLocale();
+      });
+      observer.observe(document.head, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [locale, pathname]);
 
   const performCloudSync = useCallback(async (targetUser: User) => {
     setSyncState("syncing");
@@ -151,20 +221,32 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setSyncState("error");
       setSyncError(
-        err instanceof Error ? err.message : "云端同步失败，请稍后重试。"
+        err instanceof Error
+          ? err.message
+          : tr(
+              localeRef.current,
+              "云端同步失败，请稍后重试。",
+              "Cloud sync failed. Please try again shortly.",
+              "クラウド同期に失敗しました。しばらくしてからもう一度お試しください。"
+            )
       );
     }
   }, []);
 
-  // Hydrate local storage and initialize Supabase auth session
+  // Hydrate local storage, resolve browser/query locale, and initialize Supabase auth session
   useEffect(() => {
     const initialPrefs = loadLocalPrefs();
     const initialAi = loadLocalAiConfig();
     const initialReadings = loadLocalReadings();
 
+    const queryLocale = getQueryLocale();
+    const browserLocale = detectBrowserLocale();
+
     prefsRef.current = initialPrefs;
     readingsRef.current = initialReadings;
 
+    setDetectedLocale(browserLocale);
+    setQueryOverrideLocale(queryLocale);
     setPrefs(initialPrefs);
     setAiConfigState(initialAi);
     setReadings(initialReadings);
@@ -227,6 +309,14 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  const setLocale = useCallback(
+    (nextLocale: Locale) => {
+      setQueryOverrideLocale(undefined);
+      updatePrefs({ locale: nextLocale });
+    },
+    [updatePrefs]
+  );
 
   const updateClothDetail = useCallback(
     (patch: Partial<ClothDetailSettings>) => {
@@ -390,7 +480,15 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string): Promise<AuthActionResult> => {
       const supabase = getSupabaseClient();
       if (!supabase) {
-        return { ok: false, error: "当前站点尚未配置 Supabase 云端同步环境变量。" };
+        return {
+          ok: false,
+          error: tr(
+            localeRef.current,
+            "当前站点尚未配置 Supabase 云端同步环境变量。",
+            "Supabase cloud sync is not configured for this site.",
+            "このサイトでは Supabase クラウド同期がまだ設定されていません。"
+          ),
+        };
       }
 
       const { error } = await supabase.auth.signInWithPassword({
@@ -411,7 +509,15 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string): Promise<AuthActionResult> => {
       const supabase = getSupabaseClient();
       if (!supabase) {
-        return { ok: false, error: "当前站点尚未配置 Supabase 云端同步环境变量。" };
+        return {
+          ok: false,
+          error: tr(
+            localeRef.current,
+            "当前站点尚未配置 Supabase 云端同步环境变量。",
+            "Supabase cloud sync is not configured for this site.",
+            "このサイトでは Supabase クラウド同期がまだ設定されていません。"
+          ),
+        };
       }
 
       const { data, error } = await supabase.auth.signUp({
@@ -449,6 +555,7 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<UranaiContextValue>(
     () => ({
+      locale,
       prefs,
       theme,
       deck,
@@ -459,6 +566,7 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
       supabaseEnabled,
       syncState,
       syncError,
+      setLocale,
       setThemeId,
       setDeckId,
       updatePrefs,
@@ -476,6 +584,7 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
       syncNow,
     }),
     [
+      locale,
       prefs,
       theme,
       deck,
@@ -486,6 +595,7 @@ export function UranaiProvider({ children }: { children: ReactNode }) {
       supabaseEnabled,
       syncState,
       syncError,
+      setLocale,
       setThemeId,
       setDeckId,
       updatePrefs,

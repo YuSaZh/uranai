@@ -17,6 +17,13 @@ import { useUranai } from "@/context/UranaiProvider";
 import { getCardById } from "@/data/tarot-cards";
 import { getCardImagePath, getCardThumbPath } from "@/data/decks";
 import { getCategoryById, getSpreadById } from "@/data/spreads";
+import {
+  getCardDisplayName,
+  localizeCategory,
+  localizeSpread,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import { getLocalDateKey } from "@/lib/storage";
 import { soundEngine } from "@/lib/sound";
 import { CardInspectorModal } from "@/components/tarot/CardInspectorModal";
@@ -66,20 +73,22 @@ function toDrawnCards(cards: AssistSelectedCard[]): DrawnCard[] {
 function resolveSlotLabel(
   index: number,
   item: AssistSelectedCard | undefined,
-  spreadId: AssistSpreadId
+  spreadId: AssistSpreadId,
+  locale: Locale
 ): string {
   const custom = item?.customSlotLabel?.trim();
   if (custom) return custom;
   if (spreadId !== "free") {
-    const spread = getSpreadById(spreadId);
+    const spread = localizeSpread(getSpreadById(spreadId), locale);
     const slot = spread.slots[index];
     if (slot) return slot.labelZh;
   }
-  return `第 ${index + 1} 张`;
+  return tr(locale, `第 ${index + 1} 张`, `Card #${index + 1}`, `${index + 1}枚目`);
 }
 
 export default function PhysicalAssistPage() {
   const {
+    locale,
     prefs,
     theme,
     deck,
@@ -159,7 +168,12 @@ export default function PhysicalAssistPage() {
       if (current.length >= MAX_ASSIST_CARDS) {
         soundEngine.playHoverTick(prefs.soundEnabled);
         showLimitNotice(
-          `单次最多录入 ${MAX_ASSIST_CARDS} 张实体牌，可先移除部分牌面再添加`
+          tr(
+            locale,
+            `单次最多录入 ${MAX_ASSIST_CARDS} 张实体牌，可先移除部分牌面再添加`,
+            `Up to ${MAX_ASSIST_CARDS} physical cards per reading. Remove a card before adding another.`,
+            `1回の鑑定で登録できる実物カードは最大${MAX_ASSIST_CARDS}枚です。不要なカードを外してから追加してください。`
+          )
         );
         return;
       }
@@ -180,7 +194,8 @@ export default function PhysicalAssistPage() {
       const nextSlotLabel = resolveSlotLabel(
         nextIndex,
         newEntry,
-        spreadIdRef.current
+        spreadIdRef.current,
+        locale
       );
       setQuickLookupTarget((prev) =>
         prev && prev.card.id === cardId
@@ -203,6 +218,7 @@ export default function PhysicalAssistPage() {
       }
     },
     [
+      locale,
       prefs.hapticsEnabled,
       prefs.soundEnabled,
       resetSavedSession,
@@ -276,7 +292,8 @@ export default function PhysicalAssistPage() {
       const updatedSlotLabel = resolveSlotLabel(
         targetIndex,
         moved,
-        spreadIdRef.current
+        spreadIdRef.current,
+        locale
       );
       setQuickLookupTarget((prev) =>
         prev && prev.selectedUid === uid
@@ -286,7 +303,7 @@ export default function PhysicalAssistPage() {
 
       soundEngine.playHoverTick(prefs.soundEnabled);
     },
-    [prefs.soundEnabled, resetSavedSession]
+    [locale, prefs.soundEnabled, resetSavedSession]
   );
 
   const handleSwapCards = useCallback(
@@ -319,13 +336,23 @@ export default function PhysicalAssistPage() {
         if (prev.selectedUid === entryAtA.uid) {
           return {
             ...prev,
-            slotLabel: resolveSlotLabel(indexB, entryAtA, spreadIdRef.current),
+            slotLabel: resolveSlotLabel(
+              indexB,
+              entryAtA,
+              spreadIdRef.current,
+              locale
+            ),
           };
         }
         if (prev.selectedUid === entryAtB.uid) {
           return {
             ...prev,
-            slotLabel: resolveSlotLabel(indexA, entryAtB, spreadIdRef.current),
+            slotLabel: resolveSlotLabel(
+              indexA,
+              entryAtB,
+              spreadIdRef.current,
+              locale
+            ),
           };
         }
         return prev;
@@ -340,32 +367,36 @@ export default function PhysicalAssistPage() {
         navigator.vibrate(8);
       }
     },
-    [prefs.hapticsEnabled, prefs.soundEnabled, resetSavedSession]
+    [locale, prefs.hapticsEnabled, prefs.soundEnabled, resetSavedSession]
   );
 
-  const handleRenameSlot = useCallback((uid: string, label: string) => {
-    const current = selectedCardsRef.current;
-    const index = current.findIndex((item) => item.uid === uid);
-    if (index < 0) return;
+  const handleRenameSlot = useCallback(
+    (uid: string, label: string) => {
+      const current = selectedCardsRef.current;
+      const index = current.findIndex((item) => item.uid === uid);
+      if (index < 0) return;
 
-    const nextCards = current.map((item) =>
-      item.uid === uid ? { ...item, customSlotLabel: label } : item
-    );
-    selectedCardsRef.current = nextCards;
-    setSelectedCards(nextCards);
+      const nextCards = current.map((item) =>
+        item.uid === uid ? { ...item, customSlotLabel: label } : item
+      );
+      selectedCardsRef.current = nextCards;
+      setSelectedCards(nextCards);
 
-    const updatedItem = nextCards[index];
-    const resolvedLabel = resolveSlotLabel(
-      index,
-      updatedItem,
-      spreadIdRef.current
-    );
-    setQuickLookupTarget((prev) =>
-      prev && prev.selectedUid === uid
-        ? { ...prev, slotLabel: resolvedLabel }
-        : prev
-    );
-  }, []);
+      const updatedItem = nextCards[index];
+      const resolvedLabel = resolveSlotLabel(
+        index,
+        updatedItem,
+        spreadIdRef.current,
+        locale
+      );
+      setQuickLookupTarget((prev) =>
+        prev && prev.selectedUid === uid
+          ? { ...prev, slotLabel: resolvedLabel }
+          : prev
+      );
+    },
+    [locale]
+  );
 
   const handleClearAll = useCallback(() => {
     if (selectedCardsRef.current.length === 0) return;
@@ -420,7 +451,7 @@ export default function PhysicalAssistPage() {
       const resolvedSlotLabel =
         slotLabel ??
         (matchedIndex >= 0
-          ? resolveSlotLabel(matchedIndex, matched, spreadIdRef.current)
+          ? resolveSlotLabel(matchedIndex, matched, spreadIdRef.current, locale)
           : undefined);
 
       soundEngine.playHoverTick(prefs.soundEnabled);
@@ -431,7 +462,7 @@ export default function PhysicalAssistPage() {
         slotLabel: resolvedSlotLabel,
       });
     },
-    [prefs.soundEnabled]
+    [locale, prefs.soundEnabled]
   );
 
   const handleInspect3D = useCallback(
@@ -449,9 +480,15 @@ export default function PhysicalAssistPage() {
       if (currentCards.length === 0) return null;
 
       const drawn = toDrawnCards(currentCards);
-      const categoryMeta = getCategoryById(categoryId);
+      const categoryMeta = localizeCategory(getCategoryById(categoryId), locale);
       const effectiveQuestion =
-        question.trim() || `实体牌辅助 · ${categoryMeta.nameZh}解读`;
+        question.trim() ||
+        tr(
+          locale,
+          `实体牌辅助 · ${categoryMeta.nameZh}解读`,
+          `Physical Assist · ${categoryMeta.nameZh} Reading`,
+          `実物カード補助・${categoryMeta.nameZh}鑑定`
+        );
       const recordSpreadId = resolveRecordSpreadId(spreadId, drawn.length);
       const nextAiText =
         overrideAiText !== undefined ? overrideAiText : aiInterpretation;
@@ -497,6 +534,7 @@ export default function PhysicalAssistPage() {
       aiInterpretation,
       categoryId,
       deck.id,
+      locale,
       question,
       spreadId,
       theme.id,
@@ -527,29 +565,42 @@ export default function PhysicalAssistPage() {
         return {
           entry,
           card,
+          displayName: getCardDisplayName(card, locale),
           index: idx,
-          slotLabel: resolveSlotLabel(idx, entry, spreadId),
+          slotLabel: resolveSlotLabel(idx, entry, spreadId, locale),
           thumbSrc:
             getCardThumbPath(deck.id, card.slug) ??
             getCardImagePath(deck.id, card.slug),
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
-  }, [deck.id, selectedCards, spreadId]);
+  }, [deck.id, locale, selectedCards, spreadId]);
 
   const stickyTrayPreviewText = useMemo(() => {
     if (resolvedSelectedEntries.length === 0) return "";
     const topFour = resolvedSelectedEntries
       .slice(0, 4)
-      .map(({ card, entry }) =>
-        entry.reversed ? `${card.nameZh}(逆)` : card.nameZh
+      .map(({ displayName, entry }) =>
+        entry.reversed
+          ? tr(
+              locale,
+              `${displayName}(逆)`,
+              `${displayName} (Rev)`,
+              `${displayName}(逆)`
+            )
+          : displayName
       );
     const suffix =
       resolvedSelectedEntries.length > 4
-        ? ` 等 ${resolvedSelectedEntries.length} 张`
+        ? tr(
+            locale,
+            ` 等 ${resolvedSelectedEntries.length} 张`,
+            ` +${resolvedSelectedEntries.length - 4} more`,
+            ` ほか全${resolvedSelectedEntries.length}枚`
+          )
         : "";
     return `${topFour.join(" · ")}${suffix}`;
-  }, [resolvedSelectedEntries]);
+  }, [locale, resolvedSelectedEntries]);
 
   return (
     <div className="space-y-5">
@@ -561,11 +612,15 @@ export default function PhysicalAssistPage() {
               Physical Deck Companion
             </p>
             <h1 className="font-display mt-0.5 text-2xl font-semibold tracking-wide text-[var(--text-primary)] sm:text-3xl">
-              实体牌辅助模式
+              {tr(locale, "实体牌辅助模式", "Physical Deck Assist", "実物カード補助モード")}
             </h1>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-              用真实塔罗牌占卜时，闪电筛选速查单牌基础解读，或录入多张已抽牌面开启
-              AI 综合推演
+              {tr(
+                locale,
+                "用真实塔罗牌占卜时，闪电筛选速查单牌基础解读，或录入多张已抽牌面开启 AI 综合推演",
+                "Reading with a physical tarot deck? Rapidly look up single-card meanings or log your drawn cards for a unified AI reading.",
+                "手元のリアルタロットで占う際、単体カードの意味を素早く検索したり、引いた複数枚を登録してAI総合リーディングを行えます。"
+              )}
             </p>
           </div>
 
@@ -573,11 +628,12 @@ export default function PhysicalAssistPage() {
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] backdrop-blur-md">
               <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span>
-                已录{" "}
+                {tr(locale, "已录 ", "Logged ", "登録済 ")}
                 <strong className="font-semibold text-[var(--accent-strong)]">
                   {selectedCards.length}
                 </strong>
-                /{MAX_ASSIST_CARDS} 张
+                /{MAX_ASSIST_CARDS}
+                {tr(locale, " 张", "", "枚")}
               </span>
             </span>
 
@@ -588,7 +644,7 @@ export default function PhysicalAssistPage() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
               >
                 <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />
-                <span>已存记录</span>
+                <span>{tr(locale, "已存记录", "Saved", "保存済み")}</span>
               </Link>
             )}
           </div>
@@ -597,7 +653,12 @@ export default function PhysicalAssistPage() {
         {/* Dual-Mode Segmented Control */}
         <div
           role="tablist"
-          aria-label="实体牌辅助视图切换"
+          aria-label={tr(
+            locale,
+            "实体牌辅助视图切换",
+            "Physical assist view switcher",
+            "実物カード補助ビュー切替"
+          )}
           className="uranai-glass grid grid-cols-2 gap-1.5 rounded-2xl p-1.5"
         >
           <button
@@ -619,7 +680,14 @@ export default function PhysicalAssistPage() {
               />
             )}
             <ScanSearch className="relative z-10 h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span className="relative z-10 truncate">选牌与单牌速查</span>
+            <span className="relative z-10 truncate">
+              {tr(
+                locale,
+                "选牌与单牌速查",
+                "Pick & Quick Lookup",
+                "カード選択・辞典"
+              )}
+            </span>
           </button>
 
           <button
@@ -641,7 +709,14 @@ export default function PhysicalAssistPage() {
               />
             )}
             <Sparkles className="relative z-10 h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span className="relative z-10 truncate">已选牌阵 & AI 解牌</span>
+            <span className="relative z-10 truncate">
+              {tr(
+                locale,
+                "已选牌阵 & AI 解牌",
+                "Spread & AI Reading",
+                "スプレッド & AI鑑定"
+              )}
+            </span>
             <span
               className={`relative z-10 inline-flex min-w-[1.35rem] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
                 selectedCards.length > 0
@@ -663,16 +738,31 @@ export default function PhysicalAssistPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.22 }}
-              aria-label="已抽实体牌快览条"
+              aria-label={tr(
+                locale,
+                "已抽实体牌快览条",
+                "Selected physical cards strip",
+                "選択中の実物カード一覧"
+              )}
               className="uranai-glass gold-shimmer-border rounded-2xl p-3 sm:px-4 sm:py-3"
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    已抽实体牌 ({resolvedSelectedEntries.length})
+                    {tr(
+                      locale,
+                      `已抽实体牌 (${resolvedSelectedEntries.length})`,
+                      `Logged Cards (${resolvedSelectedEntries.length})`,
+                      `登録済みカード (${resolvedSelectedEntries.length})`
+                    )}
                   </span>
                   <span className="hidden text-[11px] text-[var(--text-muted)] sm:inline">
-                    轻触牌名速查 · 点正/逆秒翻
+                    {tr(
+                      locale,
+                      "轻触牌名速查 · 点正/逆秒翻",
+                      "Tap card for lookup · tap badge to flip",
+                      "カード名で辞典表示・正/逆タップで即反転"
+                    )}
                   </span>
                 </div>
 
@@ -683,14 +773,14 @@ export default function PhysicalAssistPage() {
                     className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-2.5 py-1 text-[11px] text-[var(--text-muted)] transition hover:border-rose-400/45 hover:text-rose-300 active:scale-95"
                   >
                     <Trash2 className="h-3 w-3" />
-                    <span>清空</span>
+                    <span>{tr(locale, "清空", "Clear", "クリア")}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSwitchView("reading")}
                     className="inline-flex items-center gap-1 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-contrast)] shadow-[0_6px_18px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
                   >
-                    <span>去 AI 解牌</span>
+                    <span>{tr(locale, "去 AI 解牌", "AI Reading", "AI鑑定へ")}</span>
                     <ArrowRight className="h-3 w-3" />
                   </button>
                 </div>
@@ -699,7 +789,7 @@ export default function PhysicalAssistPage() {
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 <AnimatePresence initial={false}>
                   {resolvedSelectedEntries.map(
-                    ({ entry, card, index, slotLabel, thumbSrc }) => (
+                    ({ entry, card, displayName, index, slotLabel, thumbSrc }) => (
                       <motion.div
                         key={entry.uid}
                         layout
@@ -719,14 +809,19 @@ export default function PhysicalAssistPage() {
                               slotLabel
                             )
                           }
-                          title={`速查：${card.nameZh}（${entry.reversed ? "逆位" : "正位"}）`}
+                          title={tr(
+                            locale,
+                            `速查：${displayName}（${entry.reversed ? "逆位" : "正位"}）`,
+                            `Lookup: ${displayName} (${entry.reversed ? "Reversed" : "Upright"})`,
+                            `辞典：${displayName}（${entry.reversed ? "逆位置" : "正位置"}）`
+                          )}
                           className="flex items-center gap-1.5 text-left focus:outline-none"
                         >
                           <span className="relative flex h-7 w-4.5 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-[var(--border-accent)]/60 bg-black/30">
                             {thumbSrc ? (
                               <img
                                 src={thumbSrc}
-                                alt={card.nameZh}
+                                alt={displayName}
                                 className={`h-full w-full object-cover transition-transform duration-300 ${
                                   entry.reversed ? "rotate-180" : ""
                                 }`}
@@ -740,8 +835,8 @@ export default function PhysicalAssistPage() {
                           <span className="text-[10px] font-semibold text-[var(--text-muted)]">
                             {index + 1}.
                           </span>
-                          <span className="max-w-[5.25rem] truncate text-xs font-medium text-[var(--text-primary)]">
-                            {card.nameZh}
+                          <span className="max-w-[6.5rem] truncate text-xs font-medium text-[var(--text-primary)]">
+                            {displayName}
                           </span>
                         </button>
 
@@ -751,8 +846,18 @@ export default function PhysicalAssistPage() {
                             e.stopPropagation();
                             handleToggleCardReversed(entry.uid);
                           }}
-                          title="点击切换正位 / 逆位"
-                          aria-label={`切换${card.nameZh}正逆位`}
+                          title={tr(
+                            locale,
+                            "点击切换正位 / 逆位",
+                            "Toggle Upright / Reversed",
+                            "正位置 / 逆位置を切替"
+                          )}
+                          aria-label={tr(
+                            locale,
+                            `切换${displayName}正逆位`,
+                            `Toggle orientation for ${displayName}`,
+                            `${displayName}の正逆を切替`
+                          )}
                           className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold transition active:scale-90 ${
                             entry.reversed
                               ? "border-rose-400/45 bg-rose-500/15 text-rose-300"
@@ -760,7 +865,11 @@ export default function PhysicalAssistPage() {
                           }`}
                         >
                           <RotateCw className="h-2.5 w-2.5" />
-                          <span>{entry.reversed ? "逆" : "正"}</span>
+                          <span>
+                            {entry.reversed
+                              ? tr(locale, "逆", "Rev", "逆")
+                              : tr(locale, "正", "Up", "正")}
+                          </span>
                         </button>
 
                         <button
@@ -769,8 +878,18 @@ export default function PhysicalAssistPage() {
                             e.stopPropagation();
                             handleRemoveCard(entry.uid);
                           }}
-                          title={`移除 ${card.nameZh}`}
-                          aria-label={`移除${card.nameZh}`}
+                          title={tr(
+                            locale,
+                            `移除 ${displayName}`,
+                            `Remove ${displayName}`,
+                            `${displayName}を削除`
+                          )}
+                          aria-label={tr(
+                            locale,
+                            `移除${displayName}`,
+                            `Remove ${displayName}`,
+                            `${displayName}を削除`
+                          )}
                           className="flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-rose-500/15 hover:text-rose-300 active:scale-90"
                         >
                           <X className="h-3 w-3" />
@@ -880,7 +999,12 @@ export default function PhysicalAssistPage() {
                     {selectedCards.length}
                   </span>
                   <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    已选 {selectedCards.length} 张实体牌
+                    {tr(
+                      locale,
+                      `已选 ${selectedCards.length} 张实体牌`,
+                      `${selectedCards.length} ${selectedCards.length === 1 ? "Card" : "Cards"} Logged`,
+                      `${selectedCards.length}枚の実物カードを選択中`
+                    )}
                   </span>
                 </div>
                 <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
@@ -893,7 +1017,14 @@ export default function PhysicalAssistPage() {
                 onClick={() => handleSwitchView("reading")}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-accent)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_8px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 sm:px-4"
               >
-                <span>查看速查 & AI 解牌</span>
+                <span>
+                  {tr(
+                    locale,
+                    "查看速查 & AI 解牌",
+                    "Reading & AI",
+                    "解説 & AI鑑定へ"
+                  )}
+                </span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </button>
             </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -19,8 +19,16 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { DeckId, SuitType, TarotCard, ThemeId } from "@/types/tarot";
+import type { DeckId, TarotCard, ThemeId } from "@/types/tarot";
+import { useUranai } from "@/context/UranaiProvider";
 import { getThemeById } from "@/data/themes";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  localizeSuit,
+  tr,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import { TarotCard3D } from "./TarotCard3D";
 
@@ -119,24 +127,6 @@ const INITIAL_ORBIT_VIEW: OrbitViewState = {
   isDragging: false,
 };
 
-const SUIT_LABELS: Record<SuitType, string> = {
-  major: "大阿卡纳",
-  wands: "权杖 · 小阿卡纳",
-  cups: "圣杯 · 小阿卡纳",
-  swords: "宝剑 · 小阿卡纳",
-  pentacles: "星币 · 小阿卡纳",
-};
-
-const DOMAIN_TABS: Array<{
-  id: DomainTab;
-  label: string;
-  Icon: typeof Heart;
-}> = [
-  { id: "love", label: "情感关系", Icon: Heart },
-  { id: "career", label: "事业学业", Icon: Briefcase },
-  { id: "wealth", label: "财富机遇", Icon: Coins },
-];
-
 export function CardInspectorModal({
   card,
   reversed = false,
@@ -147,11 +137,44 @@ export function CardInspectorModal({
   onDeckChange,
   onClose,
 }: CardInspectorModalProps) {
+  const { locale } = useUranai();
   const [localReversed, setLocalReversed] = useState(reversed);
   const [localDeckId, setLocalDeckId] = useState<DeckId>(deckId);
   const [activeTab, setActiveTab] = useState<DomainTab>("love");
   const [isAutoSpinning, setIsAutoSpinning] = useState(false);
   const [orbitView, setOrbitView] = useState<OrbitViewState>(INITIAL_ORBIT_VIEW);
+
+  const localizedCard = useMemo(
+    () => (card ? localizeCard(card, locale) : null),
+    [card, locale]
+  );
+  const displayName = useMemo(
+    () => (card ? getCardDisplayName(card, locale) : ""),
+    [card, locale]
+  );
+  const secondaryName = useMemo(
+    () => (card ? getCardSecondaryName(card, locale) : ""),
+    [card, locale]
+  );
+
+  const domainTabs = useMemo<
+    Array<{ id: DomainTab; label: string; Icon: typeof Heart }>
+  >(
+    () => [
+      { id: "love", label: tr(locale, "情感关系", "Love", "恋愛・絆"), Icon: Heart },
+      {
+        id: "career",
+        label: tr(locale, "事业学业", "Career", "仕事・学業"),
+        Icon: Briefcase,
+      },
+      {
+        id: "wealth",
+        label: tr(locale, "财富机遇", "Wealth", "金運・機会"),
+        Icon: Coins,
+      },
+    ],
+    [locale]
+  );
 
   const orbitRef = useRef<OrbitPhysicsState>(createInitialOrbitPhysics());
   const rafRef = useRef<number | null>(null);
@@ -662,10 +685,14 @@ export function CardInspectorModal({
     effectiveYawOffsetFromFront >= 2 ||
     Math.abs(displayPitchDeg) >= 3;
 
-  const hudFaceLabel = isEdgeOn ? "镀金牌缘" : isFrontFacing ? "正面" : "牌背";
+  const hudFaceLabel = isEdgeOn
+    ? tr(locale, "镀金牌缘", "Gilded Edge", "金縁")
+    : isFrontFacing
+      ? tr(locale, "正面", "Front", "表面")
+      : tr(locale, "牌背", "Back", "裏面");
   const hudPrimaryLabel = isLiveDisplaced
     ? `${hudFaceLabel} · ${displayYawDeg}°`
-    : "360° 自由旋转";
+    : tr(locale, "360° 自由旋转", "360° Free Orbit", "360° 自由回転");
 
   if (!mounted || typeof document === "undefined") {
     return null;
@@ -673,7 +700,7 @@ export function CardInspectorModal({
 
   return createPortal(
     <AnimatePresence>
-      {card ? (
+      {localizedCard ? (
         <motion.div
           key="card-inspector-backdrop"
           initial={{ opacity: 0 }}
@@ -683,11 +710,16 @@ export function CardInspectorModal({
           onClick={onClose}
           role="dialog"
           aria-modal="true"
-          aria-label={`${card.nameZh} 卡牌鉴赏与牌义解析`}
+          aria-label={tr(
+            locale,
+            `${displayName} 卡牌鉴赏与牌义解析`,
+            `${displayName} 3D Card Inspector & Meanings`,
+            `${displayName} カード鑑賞と意味解説`
+          )}
           className="fixed inset-0 z-[100] flex items-end justify-center bg-[#04060d]/88 p-0 backdrop-blur-xl sm:items-center sm:p-5"
         >
           <motion.div
-            key={`card-inspector-sheet-${card.id}`}
+            key={`card-inspector-sheet-${localizedCard.id}`}
             initial={{ opacity: 0, y: 28, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.97 }}
@@ -712,11 +744,11 @@ export function CardInspectorModal({
                 </span>
                 <div className="min-w-0">
                   <p className="truncate font-serif text-sm font-semibold tracking-wider text-[#f7ebd2] sm:text-base">
-                    {card.romanNumeral ? `${card.romanNumeral} · ` : ""}
-                    {card.nameZh}
+                    {localizedCard.romanNumeral ? `${localizedCard.romanNumeral} · ` : ""}
+                    {displayName}
                   </p>
                   <p className="truncate text-[10px] uppercase tracking-[0.18em] text-[#cbbca0]/75">
-                    {card.nameEn}
+                    {secondaryName}
                   </p>
                 </div>
               </div>
@@ -724,11 +756,16 @@ export function CardInspectorModal({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="关闭鉴赏弹窗"
+                aria-label={tr(
+                  locale,
+                  "关闭鉴赏弹窗",
+                  "Close card inspector",
+                  "カード鑑賞モーダルを閉じる"
+                )}
                 className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#d4af37]/40 bg-[#d4af37]/15 px-3.5 text-xs font-medium text-[#f7ebd2] shadow-sm transition hover:border-[#d4af37]/70 hover:bg-[#d4af37]/25 active:scale-95"
               >
                 <X className="h-4 w-4" />
-                <span>关闭</span>
+                <span>{tr(locale, "关闭", "Close", "閉じる")}</span>
               </button>
             </div>
 
@@ -747,7 +784,7 @@ export function CardInspectorModal({
 
                 {/* Subtle Live 3D Orientation HUD Chip */}
                 <div className="relative z-10 mb-2.5 flex items-center justify-center">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#d4af37]/28 bg-black/45 px-3 py-1 text-[11px] font-medium tracking-[0.12em] text-[#f3e4bd] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[#d4af37]/28 bg-black/45 px-3 py-1 text-[11px] font-medium tracking-[0.1em] text-[#f3e4bd] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md">
                     <span
                       className={`h-1.5 w-1.5 rounded-full transition-colors ${
                         orbitView.isDragging || isAutoSpinning
@@ -757,16 +794,17 @@ export function CardInspectorModal({
                             : "bg-[#d4af37]/55"
                       } ${isAutoSpinning ? "animate-pulse" : ""}`}
                     />
-                    <span className="tabular-nums">{hudPrimaryLabel}</span>
+                    <span className="tabular-nums whitespace-nowrap">{hudPrimaryLabel}</span>
                     {isLiveDisplaced && Math.abs(displayPitchDeg) >= 4 ? (
-                      <span className="tabular-nums text-[10px] text-[#cbbca0]/75">
-                        · 倾角 {displayPitchDeg > 0 ? `+${displayPitchDeg}` : displayPitchDeg}°
+                      <span className="tabular-nums whitespace-nowrap text-[10px] text-[#cbbca0]/75">
+                        · {tr(locale, "倾角", "Tilt", "傾き")}{" "}
+                        {displayPitchDeg > 0 ? `+${displayPitchDeg}` : displayPitchDeg}°
                       </span>
                     ) : null}
                     {gyroEnabled ? (
-                      <span className="inline-flex items-center gap-1 border-l border-white/15 pl-2 text-[10px] tracking-wider text-emerald-300/85">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap border-l border-white/15 pl-2 text-[10px] tracking-wider text-emerald-300/85">
                         <span className="h-1 w-1 rounded-full bg-emerald-400" />
-                        陀螺仪
+                        {tr(locale, "陀螺仪", "Gyro", "ジャイロ")}
                       </span>
                     ) : null}
                   </div>
@@ -776,7 +814,12 @@ export function CardInspectorModal({
                 <div
                   role="application"
                   tabIndex={0}
-                  aria-label={`${card.nameZh} 360度自由旋转鉴赏舞台，拖动旋转，回车或空格翻面，方向键微调视角，R键重置`}
+                  aria-label={tr(
+                    locale,
+                    `${displayName} 360度自由旋转鉴赏舞台，拖动旋转，回车或空格翻面，方向键微调视角，R键重置`,
+                    `${displayName} 360° interactive 3D stage. Drag to orbit, Enter or Space to flip, arrow keys to adjust angle, R to reset.`,
+                    `${displayName} 360度自由回転ステージ。ドラッグで回転、EnterまたはSpaceで裏返し、矢印キーで角度調整、Rキーでリセット。`
+                  )}
                   onPointerDown={handleStagePointerDown}
                   onPointerMove={handleStagePointerMove}
                   onPointerUp={(e) => finishStagePointer(e, false)}
@@ -792,7 +835,7 @@ export function CardInspectorModal({
                   }}
                 >
                   <TarotCard3D
-                    card={card}
+                    card={localizedCard}
                     deckId={localDeckId}
                     themeId={themeId}
                     flipped={isFrontFacing}
@@ -803,6 +846,7 @@ export function CardInspectorModal({
                     gyroEnabled={false}
                     soundEnabled={soundEnabled}
                     glowActive
+                    locale={locale}
                     freeOrbit={{
                       rotateX: orbitView.rotateX,
                       rotateY: orbitView.rotateY,
@@ -812,8 +856,13 @@ export function CardInspectorModal({
                 </div>
 
                 {/* Crisp Gesture & Gyroscope Hint */}
-                <p className="relative z-10 mt-1.5 text-center text-[11px] tracking-[0.12em] text-[#cbbca0]/65">
-                  单指拖动 360° 自由旋转 · 轻触翻面 · 支持陀螺仪追光
+                <p className="relative z-10 mt-1.5 text-center text-[11px] tracking-[0.08em] text-[#cbbca0]/65">
+                  {tr(
+                    locale,
+                    "单指拖动 360° 自由旋转 · 轻触翻面 · 支持陀螺仪追光",
+                    "Drag to orbit 360° · Tap to flip · Gyroscope shimmer",
+                    "ドラッグで360°回転 · タップで裏返し · ジャイロ対応"
+                  )}
                 </p>
 
                 {/* Tactile Luxury Controls Bar */}
@@ -823,17 +872,19 @@ export function CardInspectorModal({
                     <button
                       type="button"
                       onClick={handleFlipSmooth}
-                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#d4af37]/30 bg-white/[0.04] px-1.5 py-2 text-[11px] font-medium tracking-wider text-[#f3e7cb] transition hover:border-[#d4af37]/65 hover:bg-[#d4af37]/15 active:scale-[0.97]"
+                      className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#d4af37]/30 bg-white/[0.04] px-1.5 py-2 text-[11px] font-medium tracking-wide text-[#f3e7cb] transition hover:border-[#d4af37]/65 hover:bg-[#d4af37]/15 active:scale-[0.97]"
                     >
                       <FlipHorizontal2 className="h-3.5 w-3.5 text-[#e6c465]" />
-                      <span>翻转正背</span>
+                      <span className="whitespace-nowrap">
+                        {tr(locale, "翻转正背", "Flip", "裏返す")}
+                      </span>
                     </button>
 
                     <button
                       type="button"
                       onClick={handleToggleAutoSpin}
                       aria-pressed={isAutoSpinning}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium tracking-wider transition active:scale-[0.97] ${
+                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium tracking-wide transition active:scale-[0.97] ${
                         isAutoSpinning
                           ? "border-[#d4af37]/80 bg-[#d4af37]/24 text-[#fbe7a8] shadow-[0_0_20px_rgba(212,175,55,0.28),inset_0_0_0_1px_rgba(248,227,161,0.3)]"
                           : "border-white/14 bg-white/[0.035] text-[#e8dcc2]/85 hover:border-[#d4af37]/50 hover:bg-[#d4af37]/12 hover:text-[#f8e7b8]"
@@ -846,13 +897,15 @@ export function CardInspectorModal({
                             : "text-[#e6c465]"
                         }`}
                       />
-                      <span>自动缓转</span>
+                      <span className="whitespace-nowrap">
+                        {tr(locale, "自动缓转", "Auto Spin", "自動回転")}
+                      </span>
                     </button>
 
                     <button
                       type="button"
                       onClick={handleResetView}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium tracking-wider transition active:scale-[0.97] ${
+                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium tracking-wide transition active:scale-[0.97] ${
                         isViewRotated
                           ? "border-[#d4af37]/55 bg-[#d4af37]/16 text-[#f8e4a8] shadow-[0_0_14px_rgba(212,175,55,0.16)] hover:border-[#d4af37]/80 hover:bg-[#d4af37]/24"
                           : "border-white/10 bg-white/[0.025] text-[#cbbca0]/45 hover:border-white/22 hover:text-[#cbbca0]/80"
@@ -863,21 +916,27 @@ export function CardInspectorModal({
                           isViewRotated ? "text-[#f2d680]" : "text-[#cbbca0]/50"
                         }`}
                       />
-                      <span>重置视角</span>
+                      <span className="whitespace-nowrap">
+                        {tr(locale, "重置视角", "Reset", "リセット")}
+                      </span>
                     </button>
 
                     <button
                       type="button"
                       onClick={handleToggleOrientation}
                       aria-pressed={localReversed}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium tracking-wider transition active:scale-[0.97] ${
+                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium tracking-wide transition active:scale-[0.97] ${
                         localReversed
                           ? "border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/22"
                           : "border-emerald-400/40 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20"
                       }`}
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
-                      <span>{localReversed ? "逆位预览" : "正位预览"}</span>
+                      <span className="whitespace-nowrap">
+                        {localReversed
+                          ? tr(locale, "逆位预览", "Reversed", "逆位置")
+                          : tr(locale, "正位预览", "Upright", "正位置")}
+                      </span>
                     </button>
                   </div>
 
@@ -886,26 +945,30 @@ export function CardInspectorModal({
                     <button
                       type="button"
                       onClick={() => handleSwitchDeck("rider-waite")}
-                      className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                      className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
                         localDeckId === "rider-waite"
                           ? "bg-[#d4af37]/22 text-[#f8e3a1] shadow-[inset_0_0_0_1px_rgba(212,175,55,0.45)]"
                           : "text-[#cbbca0]/70 hover:text-[#f3e7cb]"
                       }`}
                     >
-                      <Layers className="h-3.5 w-3.5" />
-                      经典伟特
+                      <Layers className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">
+                        {tr(locale, "经典伟特", "Rider-Waite", "ウェイト版")}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSwitchDeck("mucha-hamster")}
-                      className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                      className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
                         localDeckId === "mucha-hamster"
                           ? "bg-[#d4af37]/22 text-[#f8e3a1] shadow-[inset_0_0_0_1px_rgba(212,175,55,0.45)]"
                           : "text-[#cbbca0]/70 hover:text-[#f3e7cb]"
                       }`}
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      穆夏仓鼠
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">
+                        {tr(locale, "穆夏仓鼠", "Mucha Hamster", "ミュシャハムスター")}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -917,7 +980,14 @@ export function CardInspectorModal({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full border border-[#d4af37]/35 bg-[#d4af37]/12 px-2.5 py-0.5 text-[11px] font-medium tracking-wider text-[#f3d98a]">
-                      {SUIT_LABELS[card.suit]}
+                      {localizedCard.suit === "major"
+                        ? localizeSuit(localizedCard.suit, locale)
+                        : `${localizeSuit(localizedCard.suit, locale)} · ${tr(
+                            locale,
+                            "小阿卡纳",
+                            "Minor Arcana",
+                            "小アルカナ"
+                          )}`}
                     </span>
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium tracking-wider ${
@@ -926,31 +996,38 @@ export function CardInspectorModal({
                           : "border-emerald-400/35 bg-emerald-500/12 text-emerald-200"
                       }`}
                     >
-                      当前解读：{localReversed ? "逆位 Reversed" : "正位 Upright"}
+                      {tr(
+                        locale,
+                        `当前解读：${localReversed ? "逆位 Reversed" : "正位 Upright"}`,
+                        `Reading: ${localReversed ? "Reversed" : "Upright"}`,
+                        `現在の表示：${localReversed ? "逆位置" : "正位置"}`
+                      )}
                     </span>
                   </div>
 
                   <h2 className="mt-3 font-serif text-2xl font-bold tracking-wider text-[#fbf2dc] sm:text-3xl">
-                    {card.romanNumeral ? (
+                    {localizedCard.romanNumeral ? (
                       <span className="mr-2 font-normal text-[#d4af37]/85">
-                        {card.romanNumeral}
+                        {localizedCard.romanNumeral}
                       </span>
                     ) : null}
-                    {card.nameZh}
+                    {displayName}
                   </h2>
                   <p className="mt-0.5 text-xs uppercase tracking-[0.22em] text-[#cbbca0]/75">
-                    {card.nameEn}
+                    {secondaryName}
                   </p>
 
                   {/* Element & Astrology Badges */}
                   <div className="mt-3.5 flex flex-wrap gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-xs text-[#e8dcc2]">
                       <Sparkles className="h-3.5 w-3.5 text-[#d4af37]" />
-                      元素：{card.element}
+                      {tr(locale, "元素：", "Element: ", "エレメント：")}
+                      {localizedCard.element}
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-xs text-[#e8dcc2]">
                       <Orbit className="h-3.5 w-3.5 text-[#d4af37]" />
-                      占星：{card.astrology}
+                      {tr(locale, "占星：", "Astrology: ", "占星術：")}
+                      {localizedCard.astrology}
                     </span>
                   </div>
                 </div>
@@ -958,36 +1035,39 @@ export function CardInspectorModal({
                 {/* Keywords */}
                 <div>
                   <h3 className="mb-2 text-[11px] font-medium uppercase tracking-[0.2em] text-[#d4af37]/80">
-                    核心关键词
+                    {tr(locale, "核心关键词", "Core Keywords", "キーワード")}
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
-                    {(localReversed ? card.keywordsReversed : card.keywordsUpright).map(
-                      (kw) => (
-                        <span
-                          key={kw}
-                          className="rounded-full border border-[#d4af37]/28 bg-[#d4af37]/10 px-3 py-1 text-xs font-medium tracking-wide text-[#f6e4b3]"
-                        >
-                          {kw}
-                        </span>
-                      )
-                    )}
+                    {(localReversed
+                      ? localizedCard.keywordsReversed
+                      : localizedCard.keywordsUpright
+                    ).map((kw) => (
+                      <span
+                        key={kw}
+                        className="rounded-full border border-[#d4af37]/28 bg-[#d4af37]/10 px-3 py-1 text-xs font-medium tracking-wide text-[#f6e4b3]"
+                      >
+                        {kw}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
                 {/* General Meaning */}
                 <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
                   <h3 className="mb-1.5 text-xs font-semibold tracking-[0.16em] text-[#f2d680]">
-                    核心牌义解析
+                    {tr(locale, "核心牌义解析", "Core Meaning", "基本的な意味")}
                   </h3>
                   <p className="text-sm leading-7 text-[#efe4cc]/92">
-                    {localReversed ? card.meaningReversed : card.meaningUpright}
+                    {localReversed
+                      ? localizedCard.meaningReversed
+                      : localizedCard.meaningUpright}
                   </p>
                 </div>
 
                 {/* Love / Career / Wealth Domain Tabs */}
                 <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
                   <div className="mb-3 flex gap-1.5 rounded-xl bg-black/35 p-1">
-                    {DOMAIN_TABS.map(({ id, label, Icon }) => {
+                    {domainTabs.map(({ id, label, Icon }) => {
                       const active = activeTab === id;
                       return (
                         <button
@@ -997,7 +1077,7 @@ export function CardInspectorModal({
                             soundEngine.playHoverTick(soundEnabled);
                             setActiveTab(id);
                           }}
-                          className={`relative flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition ${
+                          className={`relative flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium transition ${
                             active
                               ? "text-[#fbf0cf]"
                               : "text-[#cbbca0]/70 hover:text-[#f3e7cb]"
@@ -1010,7 +1090,7 @@ export function CardInspectorModal({
                               className="absolute inset-0 rounded-lg border border-[#d4af37]/45 bg-[#d4af37]/20"
                             />
                           ) : null}
-                          <Icon className="relative z-10 h-3.5 w-3.5" />
+                          <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
                           <span className="relative z-10">{label}</span>
                         </button>
                       );
@@ -1024,7 +1104,7 @@ export function CardInspectorModal({
                     transition={{ duration: 0.2 }}
                     className="text-sm leading-7 text-[#efe4cc]/90"
                   >
-                    {getDomainText(card)}
+                    {getDomainText(localizedCard)}
                   </motion.p>
                 </div>
 
@@ -1032,10 +1112,12 @@ export function CardInspectorModal({
                 <div className="rounded-2xl border border-[#d4af37]/25 bg-gradient-to-br from-[#d4af37]/[0.1] to-transparent p-4">
                   <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-[0.16em] text-[#f3d98a]">
                     <Compass className="h-3.5 w-3.5" />
-                    当下行动指引
+                    {tr(locale, "当下行动指引", "Actionable Guidance", "行動のアドバイス")}
                   </div>
                   <p className="text-sm leading-7 text-[#f5ead2]/92">
-                    {localReversed ? card.adviceReversed : card.adviceUpright}
+                    {localReversed
+                      ? localizedCard.adviceReversed
+                      : localizedCard.adviceUpright}
                   </p>
                 </div>
 
@@ -1043,10 +1125,17 @@ export function CardInspectorModal({
                 <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black/30 px-5 py-4 text-center">
                   <Quote className="mx-auto mb-1.5 h-4 w-4 text-[#d4af37]/60" />
                   <p className="font-serif text-sm italic leading-7 tracking-wide text-[#f6e6be]">
-                    “{card.affirmation}”
+                    {locale === "ja"
+                      ? `「${localizedCard.affirmation}」`
+                      : `“${localizedCard.affirmation}”`}
                   </p>
                   <p className="mt-1 text-[10px] uppercase tracking-[0.22em] text-[#cbbca0]/55">
-                    Daily Oracle Affirmation
+                    {tr(
+                      locale,
+                      "每日神谕肯定语 · Daily Affirmation",
+                      "Daily Oracle Affirmation",
+                      "デイリーアファメーション"
+                    )}
                   </p>
                 </div>
 

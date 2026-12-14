@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, type ReactNode } from "react";
+import React, { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -23,7 +23,10 @@ import { THEMES } from "@/data/themes";
 import { DECKS, getCardImagePath } from "@/data/decks";
 import { ClothStage } from "@/components/tarot/ClothStage";
 import { ClothDetailControls } from "@/components/settings/ClothDetailControls";
+import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { localizeDeck, localizeTheme, tr, type Locale } from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
+import type { ThemeId } from "@/types/tarot";
 
 interface NavItem {
   href: string;
@@ -31,19 +34,19 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "今日", icon: Sparkles },
-  { href: "/reading", label: "占卜", icon: Compass },
-  { href: "/gallery", label: "图鉴", icon: BookOpen },
-  { href: "/history", label: "记录", icon: ScrollText },
-  { href: "/settings", label: "设置", icon: SlidersHorizontal },
-];
+const SHORT_CLOTH_LABELS: Record<ThemeId, Record<Locale, string>> = {
+  "celestial-velvet": { zh: "星夜绒", en: "Velvet", ja: "星夜" },
+  "emerald-salon": { zh: "祖母绿", en: "Emerald", ja: "深緑" },
+  "astral-nebula": { zh: "星云光", en: "Nebula", ja: "星雲" },
+  "parchment-linen": { zh: "羊皮纸", en: "Linen", ja: "羊皮紙" },
+  "lunar-ink": { zh: "月影墨", en: "Ink", ja: "墨染" },
+};
 
 type QuickSheetMode = "cloth" | "deck" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { theme, deck, prefs, setThemeId, setDeckId, updateClothDetail } =
+  const { locale, theme, deck, prefs, setThemeId, setDeckId, updateClothDetail } =
     useUranai();
   const [sheet, setSheet] = useState<QuickSheetMode>(null);
   const [clothTab, setClothTab] = useState<"theme" | "detail">("theme");
@@ -73,8 +76,50 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const shortDeckLabel = deck.id === "mucha-hamster" ? "穆夏仓鼠" : "伟特";
-  const shortClothLabel = theme.nameZh.slice(0, 4);
+  const navItems: NavItem[] = useMemo(
+    () => [
+      { href: "/", label: tr(locale, "今日", "Today", "今日"), icon: Sparkles },
+      {
+        href: "/reading",
+        label: tr(locale, "占卜", "Reading", "占い"),
+        icon: Compass,
+      },
+      {
+        href: "/gallery",
+        label: tr(locale, "图鉴", "Gallery", "図鑑"),
+        icon: BookOpen,
+      },
+      {
+        href: "/history",
+        label: tr(locale, "记录", "Journal", "履歴"),
+        icon: ScrollText,
+      },
+      {
+        href: "/settings",
+        label: tr(locale, "设置", "Settings", "設定"),
+        icon: SlidersHorizontal,
+      },
+    ],
+    [locale]
+  );
+
+  const localizedThemes = useMemo(
+    () => THEMES.map((preset) => localizeTheme(preset, locale)),
+    [locale]
+  );
+
+  const localizedDecks = useMemo(
+    () => DECKS.map((item) => localizeDeck(item, locale)),
+    [locale]
+  );
+
+  const shortDeckLabel =
+    deck.id === "mucha-hamster"
+      ? tr(locale, "穆夏仓鼠", "Mucha", "ミュシャ")
+      : tr(locale, "伟特", "RWS", "ウェイト");
+
+  const shortClothLabel =
+    SHORT_CLOTH_LABELS[theme.id]?.[locale] ?? theme.nameZh.slice(0, 6);
 
   return (
     <div
@@ -106,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 "linear-gradient(to bottom, var(--bg-base) 0%, color-mix(in srgb, var(--bg-base) 82%, transparent) 68%, transparent 100%)",
             }}
           >
-            <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2 rounded-2xl px-2.5 uranai-glass sm:px-5">
+            <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-1.5 rounded-2xl px-2.5 uranai-glass sm:gap-2 sm:px-5">
               <Link
                 href="/"
                 className="group flex shrink-0 items-center gap-1.5 focus:outline-none sm:gap-2.5"
@@ -124,40 +169,63 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span className="font-display text-xs font-semibold tracking-[0.18em] text-[var(--text-primary)] sm:text-[0.95rem] sm:tracking-[0.26em]">
                     URANAI
                   </span>
-                  <span className="mt-0.5 text-[9px] tracking-[0.12em] text-[var(--text-muted)] sm:text-[10px] sm:tracking-[0.14em]">
-                    星穹塔罗
+                  <span className="mt-0.5 text-[9px] tracking-[0.1em] text-[var(--text-muted)] sm:text-[10px] sm:tracking-[0.12em]">
+                    {tr(locale, "星穹塔罗", "Celestial Tarot", "星穹タロット")}
                   </span>
                 </div>
               </Link>
 
-              {/* 1-tap Physical Assist, Virtual Tabletop, Cloth & Deck pills */}
-              <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+              {/* 1-tap Physical Assist, Virtual Tabletop, Cloth, Deck & Language pills */}
+              <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
                 <Link
                   href="/assist"
                   onClick={() => soundEngine.playHoverTick(prefs.soundEnabled)}
-                  aria-label="进入实体牌辅助模式"
+                  aria-label={tr(
+                    locale,
+                    "进入实体牌辅助模式",
+                    "Open physical deck assist mode",
+                    "実カード補助モードを開く"
+                  )}
                   aria-current={isAssistMode ? "page" : undefined}
-                  title="实体牌辅助模式"
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1.5 text-[11px] font-medium transition active:scale-95 sm:gap-1.5 sm:px-3 sm:text-xs ${
+                  title={tr(
+                    locale,
+                    "实体牌辅助模式",
+                    "Physical Deck Assist",
+                    "実カード補助モード"
+                  )}
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[11px] font-medium transition active:scale-95 sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                     isAssistMode
                       ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] shadow-[0_0_16px_var(--cloth-glow)]"
                       : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   <ScanSearch className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  <span className="hidden min-[410px]:inline sm:hidden">辅助</span>
-                  <span className="hidden sm:inline">实牌辅助</span>
+                  <span className="hidden md:inline">
+                    {tr(locale, "实牌辅助", "Assist", "実カード")}
+                  </span>
                 </Link>
 
                 <Link
                   href="/table"
                   onClick={() => soundEngine.playHoverTick(prefs.soundEnabled)}
-                  aria-label="进入虚拟占卜桌面模式"
-                  title="虚拟占卜桌面模式"
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-1.5 text-[11px] font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95 sm:px-3 sm:text-xs"
+                  aria-label={tr(
+                    locale,
+                    "进入虚拟占卜桌面模式",
+                    "Open virtual tabletop mode",
+                    "バーチャル卓上モードを開く"
+                  )}
+                  title={tr(
+                    locale,
+                    "虚拟占卜桌面模式",
+                    "Virtual Tabletop",
+                    "バーチャル卓上モード"
+                  )}
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-1.5 text-[11px] font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95 sm:gap-1.5 sm:px-2.5 sm:text-xs"
                 >
                   <Tablet className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  <span className="hidden sm:inline">桌面</span>
+                  <span className="hidden sm:inline">
+                    {tr(locale, "桌面", "Table", "卓上")}
+                  </span>
                 </Link>
 
                 <button
@@ -166,8 +234,19 @@ export function AppShell({ children }: { children: ReactNode }) {
                     soundEngine.playHoverTick(prefs.soundEnabled);
                     setSheet((prev) => (prev === "cloth" ? null : "cloth"));
                   }}
-                  aria-label="切换占卜桌布"
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-1.5 text-[11px] font-medium transition active:scale-95 sm:gap-1.5 sm:px-3 sm:text-xs ${
+                  aria-label={tr(
+                    locale,
+                    "切换占卜桌布",
+                    "Change reading cloth",
+                    "クロスを変更"
+                  )}
+                  title={tr(
+                    locale,
+                    "切换占卜桌布",
+                    "Reading Cloth",
+                    "クロス変更"
+                  )}
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[11px] font-medium transition active:scale-95 sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                     sheet === "cloth"
                       ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                       : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
@@ -179,7 +258,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       background: `linear-gradient(135deg, ${theme.swatches[1]}, ${theme.swatches[2]})`,
                     }}
                   />
-                  <span className="max-w-[3.2rem] truncate sm:max-w-[4.5rem]">
+                  <span className="hidden min-[440px]:inline max-w-[3.6rem] truncate sm:max-w-[5rem]">
                     {shortClothLabel}
                   </span>
                 </button>
@@ -190,18 +269,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                     soundEngine.playHoverTick(prefs.soundEnabled);
                     setSheet((prev) => (prev === "deck" ? null : "deck"));
                   }}
-                  aria-label="切换塔罗卡组"
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-1.5 text-[11px] font-medium transition active:scale-95 sm:gap-1.5 sm:px-3 sm:text-xs ${
+                  aria-label={tr(
+                    locale,
+                    "切换塔罗卡组",
+                    "Switch tarot deck",
+                    "デッキを切り替え"
+                  )}
+                  title={tr(
+                    locale,
+                    "切换塔罗卡组",
+                    "Tarot Deck",
+                    "デッキ切替"
+                  )}
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[11px] font-medium transition active:scale-95 sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                     sheet === "deck"
                       ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                       : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  <span className="max-w-[3.2rem] truncate sm:max-w-none">
+                  <span className="hidden min-[380px]:inline max-w-[3.6rem] truncate sm:max-w-none">
                     {shortDeckLabel}
                   </span>
                 </button>
+
+                <LanguageSwitcher compact />
               </div>
             </div>
           </header>
@@ -213,11 +305,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Floating mobile-first bottom navigation dock */}
           <nav
-            aria-label="主导航"
+            aria-label={tr(
+              locale,
+              "主导航",
+              "Main navigation",
+              "メインナビゲーション"
+            )}
             className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
           >
             <div className="pointer-events-auto flex w-full max-w-md items-center justify-around rounded-[1.6rem] p-1.5 uranai-glass-strong">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const Icon = item.icon;
                 const active =
                   item.href === "/"
@@ -243,7 +340,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       />
                     )}
                     <Icon className="relative z-10 h-[18px] w-[18px]" />
-                    <span className="relative z-10 tracking-wide">{item.label}</span>
+                    <span className="relative z-10 tracking-wide">
+                      {item.label}
+                    </span>
                   </Link>
                 );
               })}
@@ -294,19 +393,41 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                   <div>
                     <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
-                      {sheet === "cloth" ? "占卜桌布与拟真细节" : "切换塔罗卡组"}
+                      {sheet === "cloth"
+                        ? tr(
+                            locale,
+                            "占卜桌布与拟真细节",
+                            "Reading Cloth & Craft",
+                            "クロスと質感の演出"
+                          )
+                        : tr(
+                            locale,
+                            "切换塔罗卡组",
+                            "Choose Tarot Deck",
+                            "タロットデッキ選択"
+                          )}
                     </h2>
                     <p className="text-xs text-[var(--text-muted)]">
                       {sheet === "cloth"
-                        ? "实时调节丝绒织纹、褶皱垂坠、刺绣图腾与烛光氛围"
-                        : "自由穿梭于古典韦特与新艺术原创牌组之间"}
+                        ? tr(
+                            locale,
+                            "实时调节丝绒织纹、褶皱垂坠、刺绣图腾与烛光氛围",
+                            "Fine-tune velvet weave, fabric drape, motifs, and candlelight live",
+                            "織り目・ドレープ・刺繍文様・燭光の空気感を自在に調整"
+                          )
+                        : tr(
+                            locale,
+                            "自由穿梭于古典韦特与新艺术原创牌组之间",
+                            "Switch freely between classic Rider-Waite and Art Nouveau artwork",
+                            "古典ウェイト版とアール・ヌーヴォー版を自在に切り替え"
+                          )}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSheet(null)}
-                  aria-label="关闭面板"
+                  aria-label={tr(locale, "关闭面板", "Close panel", "パネルを閉じる")}
                   className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-muted)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                 >
                   <X className="h-4 w-4" />
@@ -328,7 +449,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     }`}
                   >
                     <Palette className="h-3.5 w-3.5" />
-                    <span>桌布配色</span>
+                    <span>
+                      {tr(locale, "桌布配色", "Cloth Themes", "クロス配色")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -343,137 +466,144 @@ export function AppShell({ children }: { children: ReactNode }) {
                     }`}
                   >
                     <Wand2 className="h-3.5 w-3.5" />
-                    <span>拟真材质与细节</span>
+                    <span>
+                      {tr(
+                        locale,
+                        "拟真材质与细节",
+                        "Fabric & Details",
+                        "素材・質感詳細"
+                      )}
+                    </span>
                   </button>
                 </div>
               )}
 
               <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
-              {sheet === "cloth" ? (
-                clothTab === "theme" ? (
-                  <div className="space-y-2.5">
-                    {THEMES.map((preset) => {
-                      const isSelected = preset.id === theme.id;
+                {sheet === "cloth" ? (
+                  clothTab === "theme" ? (
+                    <div className="space-y-2.5">
+                      {localizedThemes.map((preset) => {
+                        const isSelected = preset.id === theme.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playHoverTick(prefs.soundEnabled);
+                              setThemeId(preset.id);
+                            }}
+                            className={`flex w-full items-center gap-3.5 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${
+                              isSelected
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_24px_var(--cloth-glow)]"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 hover:border-[var(--border-accent)]"
+                            }`}
+                          >
+                            {/* Swatch medallion */}
+                            <div className="flex shrink-0 items-center -space-x-1.5">
+                              {preset.swatches.slice(0, 3).map((hex, idx) => (
+                                <span
+                                  key={idx}
+                                  className="h-7 w-7 rounded-full border border-white/25 shadow-md"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                                  {preset.nameZh}
+                                </span>
+                                <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
+                                  {preset.clothNameZh}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-secondary)]">
+                                {preset.tagline}
+                              </p>
+                            </div>
+
+                            <div
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                                isSelected
+                                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
+                                  : "border-[var(--border-subtle)]"
+                              }`}
+                            >
+                              {isSelected && <Check className="h-3.5 w-3.5" />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <ClothDetailControls
+                      theme={theme}
+                      detail={prefs.clothDetail}
+                      soundEnabled={prefs.soundEnabled}
+                      compact
+                      onChange={updateClothDetail}
+                      onApplyPreset={(settings) => updateClothDetail(settings)}
+                    />
+                  )
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {localizedDecks.map((item) => {
+                      const isSelected = item.id === deck.id;
+                      const previewImg =
+                        getCardImagePath(item.id, "00-the-fool") ||
+                        item.backImage ||
+                        "/decks/rws/00-the-fool.webp";
+
                       return (
                         <button
-                          key={preset.id}
+                          key={item.id}
                           type="button"
                           onClick={() => {
-                            soundEngine.playHoverTick(prefs.soundEnabled);
-                            setThemeId(preset.id);
+                            soundEngine.playCardFlip(prefs.soundEnabled);
+                            setDeckId(item.id);
+                            setSheet(null);
                           }}
-                          className={`flex w-full items-center gap-3.5 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${
+                          className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${
                             isSelected
                               ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_24px_var(--cloth-glow)]"
                               : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 hover:border-[var(--border-accent)]"
                           }`}
                         >
-                          {/* Swatch medallion */}
-                          <div className="flex shrink-0 items-center -space-x-1.5">
-                            {preset.swatches.slice(0, 3).map((hex, idx) => (
-                              <span
-                                key={idx}
-                                className="h-7 w-7 rounded-full border border-white/25 shadow-md"
-                                style={{ backgroundColor: hex }}
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={`relative h-20 ${item.aspectClass} shrink-0 overflow-hidden rounded-lg border border-[var(--border-accent)] bg-black/30 shadow-md`}
+                            >
+                              <img
+                                src={previewImg}
+                                alt={item.nameZh}
+                                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                               />
-                            ))}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                                {preset.nameZh}
-                              </span>
-                              <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
-                                {preset.clothNameZh}
-                              </span>
                             </div>
-                            <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-secondary)]">
-                              {preset.tagline}
-                            </p>
-                          </div>
-
-                          <div
-                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
-                              isSelected
-                                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
-                                : "border-[var(--border-subtle)]"
-                            }`}
-                          >
-                            {isSelected && <Check className="h-3.5 w-3.5" />}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                                  {item.nameZh}
+                                </span>
+                                {isSelected && (
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)]">
+                                    <Check className="h-3 w-3" />
+                                  </span>
+                                )}
+                              </div>
+                              <span className="mt-1 inline-block rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
+                                {item.badge}
+                              </span>
+                              <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                {item.subtitle}
+                              </p>
+                            </div>
                           </div>
                         </button>
                       );
                     })}
                   </div>
-                ) : (
-                  <ClothDetailControls
-                    theme={theme}
-                    detail={prefs.clothDetail}
-                    soundEnabled={prefs.soundEnabled}
-                    compact
-                    onChange={updateClothDetail}
-                    onApplyPreset={(settings) => updateClothDetail(settings)}
-                  />
-                )
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {DECKS.map((item) => {
-                    const isSelected = item.id === deck.id;
-                    const previewImg =
-                      getCardImagePath(item.id, "00-the-fool") ||
-                      item.backImage ||
-                      "/decks/rws/00-the-fool.webp";
-
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playCardFlip(prefs.soundEnabled);
-                          setDeckId(item.id);
-                          setSheet(null);
-                        }}
-                        className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition active:scale-[0.99] ${
-                          isSelected
-                            ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[0_0_24px_var(--cloth-glow)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 hover:border-[var(--border-accent)]"
-                        }`}
-                      >
-                        <div className="flex items-start gap-3">
-                          <div
-                            className={`relative h-20 ${item.aspectClass} shrink-0 overflow-hidden rounded-lg border border-[var(--border-accent)] bg-black/30 shadow-md`}
-                          >
-                            <img
-                              src={previewImg}
-                              alt={item.nameZh}
-                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                                {item.nameZh}
-                              </span>
-                              {isSelected && (
-                                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)]">
-                                  <Check className="h-3 w-3" />
-                                </span>
-                              )}
-                            </div>
-                            <span className="mt-1 inline-block rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
-                              {item.badge}
-                            </span>
-                            <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                              {item.subtitle}
-                            </p>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                )}
               </div>
             </motion.div>
           </div>

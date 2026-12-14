@@ -37,6 +37,17 @@ import { getThemeById } from "@/data/themes";
 import { getCardImagePath, getDeckById } from "@/data/decks";
 import { soundEngine } from "@/lib/sound";
 import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  localizeCategory,
+  localizeDeck,
+  localizeSpread,
+  localizeTheme,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
+import {
   AiInterpretationPanel,
   type AiReadingCardInput,
 } from "@/components/reading/AiInterpretationPanel";
@@ -67,42 +78,48 @@ export interface TableReadingDrawerProps {
 function getDomainInsight(
   card: TarotCard,
   reversed: boolean,
-  category: ReadingCategoryId
+  category: ReadingCategoryId,
+  locale: Locale
 ): { label: string; text: string; Icon: typeof Sparkles } {
   switch (category) {
     case "love":
       return {
-        label: "情感羁绊详释",
+        label: tr(locale, "情感羁绊详释", "Love & Relationships", "恋愛・人間関係の解釈"),
         text: reversed ? card.loveReversed : card.loveUpright,
         Icon: Heart,
       };
     case "career":
       return {
-        label: "事业前程详释",
+        label: tr(locale, "事业前程详释", "Career & Calling", "仕事・キャリアの解釈"),
         text: reversed ? card.careerReversed : card.careerUpright,
         Icon: Briefcase,
       };
     case "study":
       return {
-        label: "学业进阶与成长指引",
+        label: tr(
+          locale,
+          "学业进阶与成长指引",
+          "Study & Growth Guidance",
+          "学び・成長のガイダンス"
+        ),
         text: reversed ? card.careerReversed : card.careerUpright,
         Icon: BookOpen,
       };
     case "wealth":
       return {
-        label: "财富丰盛详释",
+        label: tr(locale, "财富丰盛详释", "Wealth & Abundance", "金運・豊かさの解釈"),
         text: reversed ? card.wealthReversed : card.wealthUpright,
         Icon: Coins,
       };
     case "decision":
       return {
-        label: "抉择破局视角",
+        label: tr(locale, "抉择破局视角", "Decision & Breakthrough", "決断・突破の視点"),
         text: reversed ? card.adviceReversed : card.adviceUpright,
         Icon: Compass,
       };
     default:
       return {
-        label: "综合运势启示",
+        label: tr(locale, "综合运势启示", "Holistic Oracle Insight", "総合運の啓示"),
         text: reversed ? card.adviceReversed : card.adviceUpright,
         Icon: Sparkles,
       };
@@ -140,13 +157,29 @@ function TableReadingDrawerContent({
   panelRotated,
   onTogglePanelRotated,
 }: TableReadingDrawerContentProps) {
-  const { aiConfig } = useUranai();
-  const theme = getThemeById(themeId);
-  const deck = getDeckById(deckId);
-  const activeCategory = useMemo(() => getCategoryById(category), [category]);
+  const { aiConfig, locale } = useUranai();
+  const theme = useMemo(
+    () => localizeTheme(getThemeById(themeId), locale),
+    [themeId, locale]
+  );
+  const deck = useMemo(
+    () => localizeDeck(getDeckById(deckId), locale),
+    [deckId, locale]
+  );
+  const localizedCategories = useMemo(
+    () => READING_CATEGORIES.map((c) => localizeCategory(c, locale)),
+    [locale]
+  );
+  const activeCategory = useMemo(
+    () => localizeCategory(getCategoryById(category), locale),
+    [category, locale]
+  );
   const activeSpread = useMemo(
-    () => (spreadId === "free" ? null : getSpreadById(spreadId)),
-    [spreadId]
+    () =>
+      spreadId === "free"
+        ? null
+        : localizeSpread(getSpreadById(spreadId), locale),
+    [spreadId, locale]
   );
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
@@ -196,18 +229,32 @@ function TableReadingDrawerContent({
     if (!open || !sortedCards.length) return null;
     const found = sortedCards.find((c) => c.uid === selectedUid) ?? sortedCards[0];
     const indexInSorted = sortedCards.findIndex((c) => c.uid === found.uid);
-    const card = getCardById(found.cardId);
-    if (!card) return null;
+    const rawCard = getCardById(found.cardId);
+    if (!rawCard) return null;
+    const card = localizeCard(rawCard, locale);
     const slot = activeSpread?.slots[found.slotIndex];
     return {
       placed: found,
+      rawCard,
       card,
       slotLabel: slot
         ? `${slot.index + 1}. ${slot.labelZh}`
-        : `第 ${indexInSorted + 1} 张`,
-      slotDescription: slot?.description ?? "桌面自由排布位置",
+        : tr(
+            locale,
+            `第 ${indexInSorted + 1} 张`,
+            `Card #${indexInSorted + 1}`,
+            `${indexInSorted + 1} 枚目`
+          ),
+      slotDescription:
+        slot?.description ??
+        tr(
+          locale,
+          "桌面自由排布位置",
+          "Free tabletop placement",
+          "テーブル上の自由配置"
+        ),
     };
-  }, [activeSpread?.slots, open, selectedUid, sortedCards]);
+  }, [activeSpread?.slots, locale, open, selectedUid, sortedCards]);
 
   const selectedThumbPath = selectedEntry
     ? getCardImagePath(deckId, selectedEntry.card.slug)
@@ -220,30 +267,56 @@ function TableReadingDrawerContent({
   const effectiveQuestion = useMemo(() => {
     const trimmed = question.trim();
     if (trimmed) return trimmed;
-    return activeCategory.sampleQuestions[0] ?? "此刻最值得觉察的指引是什么？";
-  }, [activeCategory.sampleQuestions, question]);
+    return (
+      activeCategory.sampleQuestions[0] ??
+      tr(
+        locale,
+        "此刻最值得觉察的指引是什么？",
+        "What guidance matters most for me right now?",
+        "今もっとも意識すべき導きは何でしょうか？"
+      )
+    );
+  }, [activeCategory.sampleQuestions, locale, question]);
 
   const spreadDisplayName = useMemo(() => {
     if (activeSpread) {
-      return `${activeSpread.nameZh}（桌面实抽 ${revealedCards.length}/${activeSpread.cardCount} 张）`;
+      return tr(
+        locale,
+        `${activeSpread.nameZh}（桌面实抽 ${revealedCards.length}/${activeSpread.cardCount} 张）`,
+        `${activeSpread.nameZh} (Tabletop ${revealedCards.length}/${activeSpread.cardCount})`,
+        `${activeSpread.nameZh}（テーブル展開 ${revealedCards.length}/${activeSpread.cardCount} 枚）`
+      );
     }
-    return `桌面自由排布（${revealedCards.length} 张）`;
-  }, [activeSpread, revealedCards.length]);
+    return tr(
+      locale,
+      `桌面自由排布（${revealedCards.length} 张）`,
+      `Free Tabletop Layout (${revealedCards.length} ${revealedCards.length === 1 ? "card" : "cards"})`,
+      `テーブル自由配置（${revealedCards.length} 枚）`
+    );
+  }, [activeSpread, locale, revealedCards.length]);
 
   const aiCardsPayload = useMemo<AiReadingCardInput[]>(() => {
     if (!open || revealedCards.length === 0) return EMPTY_AI_CARDS;
     return revealedCards.flatMap((placed, idx): AiReadingCardInput[] => {
-      const card = getCardById(placed.cardId);
-      if (!card) return [];
+      const rawCard = getCardById(placed.cardId);
+      if (!rawCard) return [];
+      const card = localizeCard(rawCard, locale);
       const slot = activeSpread?.slots[placed.slotIndex];
       return [
         {
           slotLabel: slot
             ? `${slot.index + 1}. ${slot.labelZh}`
-            : `第 ${idx + 1} 张`,
-          slotDescription: slot?.description ?? "桌面自由排布位置",
-          nameZh: card.nameZh,
-          nameEn: card.nameEn,
+            : tr(locale, `第 ${idx + 1} 张`, `Card #${idx + 1}`, `${idx + 1} 枚目`),
+          slotDescription:
+            slot?.description ??
+            tr(
+              locale,
+              "桌面自由排布位置",
+              "Free tabletop placement",
+              "テーブル上の自由配置"
+            ),
+          nameZh: getCardDisplayName(card, locale),
+          nameEn: rawCard.nameEn,
           reversed: placed.reversed,
           keywords: placed.reversed
             ? card.keywordsReversed
@@ -252,14 +325,19 @@ function TableReadingDrawerContent({
         },
       ];
     });
-  }, [activeSpread?.slots, open, revealedCards]);
+  }, [activeSpread?.slots, locale, open, revealedCards]);
 
   return (
     <div
       className="fixed inset-0 z-[90] flex items-end justify-end md:items-stretch"
       role="dialog"
       aria-modal="true"
-      aria-label="桌面牌阵解牌与 AI 推演"
+      aria-label={tr(
+        locale,
+        "桌面牌阵解牌与 AI 推演",
+        "Tabletop Reading & AI Interpretation",
+        "テーブル鑑定と AI リーディング"
+      )}
     >
       {/* Dimmed Velvet Backdrop */}
       <motion.div
@@ -299,18 +377,22 @@ function TableReadingDrawerContent({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                     <h2 className="font-display truncate text-base font-semibold tracking-wide text-[var(--text-primary)]">
-                      {activeSpread ? activeSpread.nameZh : "自由排布"} · 解牌室
+                      {activeSpread
+                        ? activeSpread.nameZh
+                        : tr(locale, "自由排布", "Free Layout", "フリー配置")}{" "}
+                      · {tr(locale, "解牌室", "Reading Studio", "リーディング室")}
                     </h2>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
                     <span>{deck.nameZh}</span>
                     <span>·</span>
                     <span>
-                      已翻开{" "}
+                      {tr(locale, "已翻开 ", "Revealed ", "オープン ")}
                       <strong className="font-semibold text-[var(--accent-strong)]">
                         {revealedCards.length}
                       </strong>{" "}
-                      / {sortedCards.length} 张
+                      / {sortedCards.length}
+                      {tr(locale, " 张", "", " 枚")}
                     </span>
                   </div>
                 </div>
@@ -323,7 +405,18 @@ function TableReadingDrawerContent({
                       soundEngine.playHoverTick(soundEnabled);
                       onToggleQuerentFacing();
                     }}
-                    title="切换桌面卡牌对坐 180° 朝向"
+                    title={tr(
+                      locale,
+                      "切换桌面卡牌对坐 180° 朝向",
+                      "Toggle 180° querent-facing card rotation",
+                      "テーブルカードの対面 180° 反転を切替"
+                    )}
+                    aria-label={tr(
+                      locale,
+                      "切换桌面卡牌对坐朝向",
+                      "Toggle querent-facing rotation",
+                      "対面 180° 反転を切替"
+                    )}
                     className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition active:scale-95 ${
                       querentFacing
                         ? "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
@@ -336,7 +429,12 @@ function TableReadingDrawerContent({
                   <button
                     type="button"
                     onClick={onClose}
-                    aria-label="关闭解牌面板"
+                    aria-label={tr(
+                      locale,
+                      "关闭解牌面板",
+                      "Close reading drawer",
+                      "リーディングパネルを閉じる"
+                    )}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95"
                   >
                     <X className="h-4 w-4" />
@@ -349,8 +447,18 @@ function TableReadingDrawerContent({
                 <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)]/70 px-3 py-2">
                   <span className="text-[11px] text-[var(--text-primary)]">
                     {effectivePanelRotated
-                      ? "当前为对坐 180° 阅读视角"
-                      : "对坐模式已开启 · 可旋转面板供桌对面阅读"}
+                      ? tr(
+                          locale,
+                          "当前为对坐 180° 阅读视角",
+                          "Panel rotated 180° for querent view",
+                          "対面 180° 表示で表示中"
+                        )
+                      : tr(
+                          locale,
+                          "对坐模式已开启 · 可旋转面板供桌对面阅读",
+                          "Querent mode on · Rotate panel for across-table reading",
+                          "対面モード有効 · 対面の相手向けにパネル回転可能"
+                        )}
                   </span>
                   <button
                     type="button"
@@ -358,10 +466,12 @@ function TableReadingDrawerContent({
                       soundEngine.playHoverTick(soundEnabled);
                       onTogglePanelRotated();
                     }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-contrast)] transition hover:brightness-110 active:scale-95"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-contrast)] transition hover:brightness-110 active:scale-95"
                   >
                     <RotateCw className="h-3 w-3" />
-                    {effectivePanelRotated ? "恢复正向" : "180° 对坐旋转面板"}
+                    {effectivePanelRotated
+                      ? tr(locale, "恢复正向", "Reset Angle", "元の向きへ")
+                      : tr(locale, "180° 对坐旋转面板", "Rotate Panel 180°", "パネルを 180° 回転")}
                   </button>
                 </div>
               ) : null}
@@ -375,7 +485,7 @@ function TableReadingDrawerContent({
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold tracking-[0.14em] text-[var(--text-muted)] uppercase">
-                    占卜主题与提问
+                    {tr(locale, "占卜主题与提问", "Topic & Question", "テーマと質問")}
                   </span>
                   <span className="text-[11px] text-[var(--accent-strong)]">
                     {activeCategory.icon} {activeCategory.nameZh}
@@ -384,7 +494,7 @@ function TableReadingDrawerContent({
 
                 {/* Compact 6-Category Pills */}
                 <div className="flex flex-wrap gap-1.5">
-                  {READING_CATEGORIES.map((cat) => {
+                  {localizedCategories.map((cat) => {
                     const isSelected = cat.id === category;
                     return (
                       <button
@@ -394,7 +504,7 @@ function TableReadingDrawerContent({
                           soundEngine.playHoverTick(soundEnabled);
                           onCategoryChange(cat.id);
                         }}
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition active:scale-95 ${
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition active:scale-95 ${
                           isSelected
                             ? "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] shadow-[0_0_12px_var(--cloth-glow)]"
                             : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/55 text-[var(--text-secondary)] hover:border-[var(--border-accent)]/60 hover:text-[var(--text-primary)]"
@@ -415,7 +525,12 @@ function TableReadingDrawerContent({
                     onChange={(e) => onQuestionChange(e.target.value)}
                     placeholder={
                       activeCategory.sampleQuestions[0] ??
-                      "写下你此刻想请塔罗照见的问题…"
+                      tr(
+                        locale,
+                        "写下你此刻想请塔罗照见的问题…",
+                        "Write the question you’d like the tarot to illuminate…",
+                        "タロットに尋ねたい質問を入力してください…"
+                      )
                     }
                     className="w-full resize-none rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-base)]/60 px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/75 focus:border-[var(--border-accent)] focus:outline-none"
                   />
@@ -423,7 +538,7 @@ function TableReadingDrawerContent({
                     <button
                       type="button"
                       onClick={() => onQuestionChange("")}
-                      aria-label="清空提问"
+                      aria-label={tr(locale, "清空提问", "Clear question", "質問をクリア")}
                       className="absolute top-2 right-2 rounded-full p-1 text-[var(--text-muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -434,19 +549,22 @@ function TableReadingDrawerContent({
                 {/* Quick sample question chips when input is empty */}
                 {!question.trim() ? (
                   <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-                    {activeCategory.sampleQuestions.slice(0, 3).map((sample) => (
-                      <button
-                        key={sample}
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playHoverTick(soundEnabled);
-                          onQuestionChange(sample);
-                        }}
-                        className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/45 px-2.5 py-1 text-[11px] text-[var(--text-muted)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
-                      >
-                        ✦ {sample.length > 20 ? `${sample.slice(0, 20)}…` : sample}
-                      </button>
-                    ))}
+                    {activeCategory.sampleQuestions.slice(0, 3).map((sample) => {
+                      const maxLen = locale === "en" ? 36 : 22;
+                      return (
+                        <button
+                          key={sample}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playHoverTick(soundEnabled);
+                            onQuestionChange(sample);
+                          }}
+                          className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/45 px-2.5 py-1 text-[11px] text-[var(--text-muted)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
+                        >
+                          ✦ {sample.length > maxLen ? `${sample.slice(0, maxLen)}…` : sample}
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : null}
               </section>
@@ -456,19 +574,29 @@ function TableReadingDrawerContent({
                 <section className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-accent)] bg-[var(--accent-soft)]/70 px-3.5 py-3">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[var(--accent-strong)]">
-                      尚有 {unrevealedCount} 张暗牌静待揭晓
+                      {tr(
+                        locale,
+                        `尚有 ${unrevealedCount} 张暗牌静待揭晓`,
+                        `${unrevealedCount} face-down ${unrevealedCount === 1 ? "card" : "cards"} awaiting reveal`,
+                        `伏せられたカードが残り ${unrevealedCount} 枚あります`
+                      )}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                      轻触桌面卡牌逐一翻开，或在此一键全翻
+                      {tr(
+                        locale,
+                        "轻触桌面卡牌逐一翻开，或在此一键全翻",
+                        "Tap cards on the cloth one by one, or reveal all at once",
+                        "クロス上のカードをタップしてめくるか、一括で開いてください"
+                      )}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={onRevealAll}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_4px_16px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_4px_16px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
                   >
                     <Wand2 className="h-3.5 w-3.5" />
-                    一键全翻
+                    {tr(locale, "一键全翻", "Flip All", "すべて開く")}
                   </button>
                 </section>
               ) : null}
@@ -478,27 +606,45 @@ function TableReadingDrawerContent({
                 <section className="rounded-2xl border border-dashed border-[var(--border-accent)]/60 bg-[var(--bg-base)]/40 px-4 py-8 text-center">
                   <Layers className="mx-auto h-7 w-7 text-[var(--accent)] opacity-75" />
                   <p className="font-display mt-3 text-sm font-semibold text-[var(--text-primary)]">
-                    桌面尚无抽出的塔罗牌
+                    {tr(
+                      locale,
+                      "桌面尚无抽出的塔罗牌",
+                      "No cards placed on the cloth yet",
+                      "テーブルにまだカードがありません"
+                    )}
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                    返回桌布进行揉洗、向右拂动丝带摊牌并抽取卡牌后，这里将即时呈现传统牌义与 AI 深度推演。
+                    {tr(
+                      locale,
+                      "返回桌布进行揉洗、向右拂动丝带摊牌并抽取卡牌后，这里将即时呈现传统牌义与 AI 深度推演。",
+                      "Return to the tabletop to wash, fan the ribbon, and draw cards. Traditional meanings and AI synthesis will appear here immediately.",
+                      "テーブルに戻ってウォッシュやリボン展開からカードを引くと、ここに伝統的なカード解釈と AI 総合リーディングが表示されます。"
+                    )}
                   </p>
                 </section>
               ) : (
                 <section className="space-y-3.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold tracking-[0.14em] text-[var(--text-muted)] uppercase">
-                      单牌传统释义
+                      {tr(locale, "单牌传统释义", "Traditional Card Meanings", "カード別・伝統解釈")}
                     </span>
                     <span className="text-[11px] text-[var(--text-muted)]">
-                      共 {sortedCards.length} 张牌
+                      {tr(
+                        locale,
+                        `共 ${sortedCards.length} 张牌`,
+                        `${sortedCards.length} ${sortedCards.length === 1 ? "card" : "cards"}`,
+                        `計 ${sortedCards.length} 枚`
+                      )}
                     </span>
                   </div>
 
                   {/* Interactive Slot/Card Selector Pills */}
                   <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
                     {sortedCards.map((placed, idx) => {
-                      const card = getCardById(placed.cardId);
+                      const rawCard = getCardById(placed.cardId);
+                      const localizedCard = rawCard
+                        ? localizeCard(rawCard, locale)
+                        : null;
                       const slot = activeSpread?.slots[placed.slotIndex];
                       const active = selectedEntry?.placed.uid === placed.uid;
                       return (
@@ -519,9 +665,10 @@ function TableReadingDrawerContent({
                             {slot ? `${slot.index + 1}.` : `#${idx + 1}`}
                           </span>
                           <span className="text-xs font-medium">
-                            {placed.revealed && card
-                              ? card.nameZh
-                              : slot?.labelZh ?? "未翻开"}
+                            {placed.revealed && localizedCard
+                              ? getCardDisplayName(localizedCard, locale)
+                              : slot?.labelZh ??
+                                tr(locale, "未翻开", "Face Down", "未オープン")}
                           </span>
                           {placed.revealed ? (
                             <span
@@ -535,7 +682,9 @@ function TableReadingDrawerContent({
                                     : "bg-emerald-500/20 text-emerald-200"
                               }`}
                             >
-                              {placed.reversed ? "逆" : "正"}
+                              {placed.reversed
+                                ? tr(locale, "逆", "Rev", "逆")
+                                : tr(locale, "正", "Up", "正")}
                             </span>
                           ) : (
                             <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)]/60" />
@@ -549,9 +698,11 @@ function TableReadingDrawerContent({
                   {selectedEntry ? (
                     selectedEntry.placed.revealed ? (
                       (() => {
-                        const { placed, card, slotLabel, slotDescription } =
+                        const { placed, rawCard, card, slotLabel, slotDescription } =
                           selectedEntry;
                         const isRev = placed.reversed;
+                        const cardDisplayName = getCardDisplayName(card, locale);
+                        const cardSecondaryName = getCardSecondaryName(card, locale);
                         const keywords = isRev
                           ? card.keywordsReversed
                           : card.keywordsUpright;
@@ -561,7 +712,7 @@ function TableReadingDrawerContent({
                         const advice = isRev
                           ? card.adviceReversed
                           : card.adviceUpright;
-                        const domain = getDomainInsight(card, isRev, category);
+                        const domain = getDomainInsight(card, isRev, category, locale);
                         const DomainIcon = domain.Icon;
 
                         return (
@@ -572,14 +723,19 @@ function TableReadingDrawerContent({
                               thumbErrorSlug !== card.slug ? (
                                 <button
                                   type="button"
-                                  onClick={() => onInspectCard(card, isRev)}
+                                  onClick={() => onInspectCard(rawCard, isRev)}
                                   className={`relative w-14 shrink-0 overflow-hidden rounded-lg border border-[var(--border-accent)]/70 shadow-md transition hover:scale-105 active:scale-95 ${deck.aspectClass}`}
-                                  title="360° 赏析卡面"
+                                  title={tr(
+                                    locale,
+                                    "360° 赏析卡面",
+                                    "360° Card Inspector",
+                                    "360° カード鑑賞"
+                                  )}
                                 >
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
                                     src={selectedThumbPath}
-                                    alt={card.nameZh}
+                                    alt={cardDisplayName}
                                     onError={() => setThumbErrorSlug(card.slug)}
                                     className="h-full w-full object-cover transition-transform"
                                     style={{
@@ -598,17 +754,17 @@ function TableReadingDrawerContent({
                                   </span>
                                   <button
                                     type="button"
-                                    onClick={() => onInspectCard(card, isRev)}
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+                                    onClick={() => onInspectCard(rawCard, isRev)}
+                                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
                                   >
                                     <Eye className="h-3 w-3" />
-                                    360° 赏析
+                                    {tr(locale, "360° 赏析", "360° View", "360° 鑑賞")}
                                   </button>
                                 </div>
 
                                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                   <h3 className="font-display text-lg font-semibold text-[var(--text-primary)]">
-                                    {card.nameZh}
+                                    {cardDisplayName}
                                   </h3>
                                   <span
                                     className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
@@ -619,11 +775,25 @@ function TableReadingDrawerContent({
                                         : "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                                     }`}
                                   >
-                                    {isRev ? "逆位 · Reversed" : "正位 · Upright"}
+                                    {isRev
+                                      ? tr(
+                                          locale,
+                                          "逆位 · Reversed",
+                                          "Reversed",
+                                          "逆位置 · Reversed"
+                                        )
+                                      : tr(
+                                          locale,
+                                          "正位 · Upright",
+                                          "Upright",
+                                          "正位置 · Upright"
+                                        )}
                                   </span>
                                 </div>
                                 <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                                  {card.nameEn} · {card.element}元素 · {card.astrology}
+                                  {cardSecondaryName} ·{" "}
+                                  {tr(locale, `${card.element}元素`, card.element, card.element)}{" "}
+                                  · {card.astrology}
                                 </p>
                               </div>
                             </div>
@@ -631,7 +801,7 @@ function TableReadingDrawerContent({
                             {activeSpread ? (
                               <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/45 px-3 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                                 <strong className="text-[var(--accent-strong)]">
-                                  牌位含义：
+                                  {tr(locale, "牌位含义：", "Position Meaning: ", "位置の意味：")}
                                 </strong>
                                 {slotDescription}
                               </p>
@@ -669,7 +839,12 @@ function TableReadingDrawerContent({
                             <div className="grid grid-cols-1 gap-2.5">
                               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/45 p-3">
                                 <div className="text-[11px] font-semibold tracking-wider text-[var(--accent)]">
-                                  ✦ 行动指引
+                                  {tr(
+                                    locale,
+                                    "✦ 行动指引",
+                                    "✦ Action Guidance",
+                                    "✦ アクションガイド"
+                                  )}
                                 </div>
                                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                                   {advice}
@@ -679,10 +854,12 @@ function TableReadingDrawerContent({
                               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/45 p-3">
                                 <div className="flex items-center gap-1 text-[11px] font-semibold tracking-wider text-[var(--accent)]">
                                   <Quote className="h-3 w-3" />
-                                  心灵肯定语
+                                  {tr(locale, "心灵肯定语", "Affirmation", "アファメーション")}
                                 </div>
                                 <p className="font-display mt-1 text-xs leading-relaxed text-[var(--text-primary)] italic">
-                                  「{card.affirmation}」
+                                  {locale === "en"
+                                    ? `“${card.affirmation}”`
+                                    : `「${card.affirmation}」`}
                                 </p>
                               </div>
                             </div>
@@ -692,10 +869,16 @@ function TableReadingDrawerContent({
                     ) : (
                       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-base)]/45 px-4 py-6 text-center">
                         <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                          {selectedEntry.slotLabel} · 尚未翻开
+                          {selectedEntry.slotLabel} ·{" "}
+                          {tr(locale, "尚未翻开", "Face Down", "まだめくられていません")}
                         </p>
                         <p className="mt-1 text-xs text-[var(--text-muted)]">
-                          点击桌面上的这张牌将其翻开，或点击上方「一键全翻」揭晓全部牌面。
+                          {tr(
+                            locale,
+                            "点击桌面上的这张牌将其翻开，或点击上方「一键全翻」揭晓全部牌面。",
+                            "Tap this card on the tabletop to reveal it, or press “Flip All” above to reveal every card.",
+                            "テーブル上のこのカードをタップしてめくるか、上の「すべて開く」を押してください。"
+                          )}
                         </p>
                       </div>
                     )
@@ -715,8 +898,18 @@ function TableReadingDrawerContent({
                 disabled={revealedCards.length === 0}
                 disabledHint={
                   sortedCards.length === 0
-                    ? "请先从桌布牌扇抽出并翻开塔罗牌，即可开启 AI 深度推理解读"
-                    : "请先翻开桌面上的塔罗牌（或点击上方「一键全翻」），即可开启 AI 综合推理解读"
+                    ? tr(
+                        locale,
+                        "请先从桌布牌扇抽出并翻开塔罗牌，即可开启 AI 深度推理解读",
+                        "Draw and flip at least one card from the ribbon to unlock AI synthesis",
+                        "テーブルのリボンからカードを引いて開くと、AI 総合リーディングを開始できます"
+                      )
+                    : tr(
+                        locale,
+                        "请先翻开桌面上的塔罗牌（或点击上方「一键全翻」），即可开启 AI 综合推理解读",
+                        "Flip your cards on the tabletop (or press “Flip All” above) to unlock AI synthesis",
+                        "テーブル上のカードをめくる（または「すべて開く」を押す）と、AI 総合リーディングを開始できます"
+                      )
                 }
                 onInterpretationComplete={onAiComplete}
               />
@@ -736,7 +929,7 @@ function TableReadingDrawerContent({
                     }`}
                   >
                     <BookmarkCheck className="h-3.5 w-3.5" />
-                    ✦ 已存入历史记录
+                    {tr(locale, "✦ 已存入历史记录", "✦ Saved to History", "✦ 履歴に保存済み")}
                   </div>
                   <button
                     type="button"
@@ -744,9 +937,9 @@ function TableReadingDrawerContent({
                       soundEngine.playHoverTick(soundEnabled);
                       onSaveHistory();
                     }}
-                    className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+                    className="whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
                   >
-                    更新记录
+                    {tr(locale, "更新记录", "Update Record", "記録を更新")}
                   </button>
                 </div>
               ) : (
@@ -760,7 +953,7 @@ function TableReadingDrawerContent({
                   className="flex w-full items-center justify-center gap-2 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <BookmarkPlus className="h-4 w-4" />
-                  保存到历史记录
+                  {tr(locale, "保存到历史记录", "Save to History", "履歴に保存")}
                 </button>
               )}
             </footer>

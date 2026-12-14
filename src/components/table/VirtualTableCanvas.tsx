@@ -49,10 +49,23 @@ import { getThemeById } from "@/data/themes";
 import { getDeckById } from "@/data/decks";
 import {
   DEFAULT_DECK_POOL,
-  getDeckPoolShortLabel,
   getPoolCardIds,
 } from "@/lib/deck-pool";
+import { useUranai } from "@/context/UranaiProvider";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  getDeckPoolSummary,
+  localizeCard,
+  localizeDeck,
+  localizeDifficulty,
+  localizeSpread,
+  localizeTheme,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
+import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { CardBackArtwork } from "@/components/tarot/CardBackArtwork";
 import { TarotCard3D } from "@/components/tarot/TarotCard3D";
 import type {
@@ -240,6 +253,7 @@ function getCardPixelDims(
 interface PlacedTableCardItemProps {
   placed: TablePlacedCard;
   tarotCard: TarotCard;
+  locale: Locale;
   deckId: DeckId;
   themeId: ThemeId;
   isLightTheme: boolean;
@@ -272,6 +286,7 @@ interface PlacedTableCardItemProps {
 const PlacedTableCardItem = React.memo(function PlacedTableCardItem({
   placed,
   tarotCard,
+  locale,
   deckId,
   themeId,
   isLightTheme,
@@ -418,6 +433,7 @@ const PlacedTableCardItem = React.memo(function PlacedTableCardItem({
   const pillSurfaceClass = isLightTheme
     ? "bg-[#fbf6ea]/92"
     : "bg-[#0b0d18]/88";
+  const cardDisplayName = getCardDisplayName(tarotCard, locale);
 
   return (
     <motion.div
@@ -429,8 +445,12 @@ const PlacedTableCardItem = React.memo(function PlacedTableCardItem({
       tabIndex={0}
       aria-label={
         placed.revealed
-          ? `${tarotCard.nameZh} ${placed.reversed ? "逆位" : "正位"}`
-          : "点击翻开塔罗牌"
+          ? `${cardDisplayName} · ${
+              placed.reversed
+                ? tr(locale, "逆位", "Reversed", "逆位置")
+                : tr(locale, "正位", "Upright", "正位置")
+            }`
+          : tr(locale, "点击翻开塔罗牌", "Tap to flip tarot card", "タップしてタロットをめくる")
       }
       onKeyDown={handleKeyDown}
       onPointerDown={handlePointerDown}
@@ -456,7 +476,7 @@ const PlacedTableCardItem = React.memo(function PlacedTableCardItem({
         slotIndexLabel !== undefined &&
         (slotRotation ?? 0) === 0 ? (
           <span
-            className={`pointer-events-none absolute bottom-full left-1/2 mb-1.5 max-w-[130px] -translate-x-1/2 truncate rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wider ${pillSurfaceClass}`}
+            className={`pointer-events-none absolute bottom-full left-1/2 mb-1.5 max-w-[148px] -translate-x-1/2 truncate rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wider ${pillSurfaceClass}`}
             style={{
               borderColor: `${accentColor}52`,
               color: accentStrong,
@@ -487,25 +507,28 @@ const PlacedTableCardItem = React.memo(function PlacedTableCardItem({
         {/* Compact card name pill once flipped (solid high-opacity surface, zero backdrop-blur) */}
         {placed.revealed && !cleanMode && placedCardSize !== "xs" ? (
           <div
-            className={`pointer-events-none absolute top-full left-1/2 mt-1.5 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] ${pillSurfaceClass}`}
+            className={`pointer-events-none absolute top-full left-1/2 mt-1.5 flex max-w-[184px] -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] ${pillSurfaceClass}`}
             style={{
               borderColor: "var(--border-subtle)",
               color: "var(--text-primary)",
             }}
           >
-            <span className="font-serif font-medium tracking-wide">
-              {tarotCard.nameZh}
+            <span className="truncate font-serif font-medium tracking-wide">
+              {cardDisplayName}
             </span>
             <span
-              className={
+              className={`shrink-0 ${
                 placed.reversed
                   ? isLightTheme
                     ? "text-amber-800"
                     : "text-amber-300"
                   : "text-[var(--accent-strong)]"
-              }
+              }`}
             >
-              · {placed.reversed ? "逆" : "正"}
+              ·{" "}
+              {placed.reversed
+                ? tr(locale, "逆", "Rev", "逆")
+                : tr(locale, "正", "Up", "正")}
             </span>
           </div>
         ) : null}
@@ -540,11 +563,25 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
   wakeLockActive,
   onExit,
 }: VirtualTableCanvasProps) {
-  const theme = getThemeById(themeId);
-  const deck = getDeckById(deckId);
+  const { locale } = useUranai();
+  const theme = useMemo(
+    () => localizeTheme(getThemeById(themeId), locale),
+    [themeId, locale]
+  );
+  const deck = useMemo(
+    () => localizeDeck(getDeckById(deckId), locale),
+    [deckId, locale]
+  );
   const activeSpread = useMemo(
-    () => (spreadId === "free" ? null : getSpreadById(spreadId)),
-    [spreadId]
+    () =>
+      spreadId === "free"
+        ? null
+        : localizeSpread(getSpreadById(spreadId), locale),
+    [spreadId, locale]
+  );
+  const localizedSpreads = useMemo(
+    () => SPREADS.map((sp) => localizeSpread(sp, locale)),
+    [locale]
   );
 
   // Active divination card pool driven by user's selected rule
@@ -557,8 +594,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
     [activePoolCardIds]
   );
   const deckPoolShortLabel = useMemo(
-    () => getDeckPoolShortLabel(deckPool, activePoolCardIds.length),
-    [activePoolCardIds.length, deckPool]
+    () => getDeckPoolSummary(deckPool, locale).shortLabel,
+    [deckPool, locale]
   );
 
   const accentColor = theme.cssVars["--accent"] ?? "#d4af37";
@@ -2599,9 +2636,22 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
     () => placedCards.find((c) => c.uid === selectedCardUid) ?? null,
     [placedCards, selectedCardUid]
   );
-  const selectedTarotCard = useMemo(
+  const selectedRawTarotCard = useMemo(
     () => (selectedPlacedCard ? getCardById(selectedPlacedCard.cardId) ?? null : null),
     [selectedPlacedCard]
+  );
+  const selectedTarotCard = useMemo(
+    () => (selectedRawTarotCard ? localizeCard(selectedRawTarotCard, locale) : null),
+    [locale, selectedRawTarotCard]
+  );
+  const selectedCardName = useMemo(
+    () => (selectedTarotCard ? getCardDisplayName(selectedTarotCard, locale) : ""),
+    [locale, selectedTarotCard]
+  );
+  const selectedCardSecondary = useMemo(
+    () =>
+      selectedTarotCard ? getCardSecondaryName(selectedTarotCard, locale) : "",
+    [locale, selectedTarotCard]
   );
   const revealedOrderedCards = useMemo(
     () =>
@@ -2647,7 +2697,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
     const y = showAbove
       ? clamp(cardPxY - halfH - 46, 68, canvasSize.height - 90)
       : clamp(cardPxY + halfH + 14, 72, canvasSize.height - 86);
-    const x = clamp(cardPxX, 146, canvasSize.width - 146);
+    const minEdgePad = Math.min(168, Math.max(120, canvasSize.width * 0.44));
+    const x = clamp(cardPxX, minEdgePad, canvasSize.width - minEdgePad);
     return { x, y };
   }, [
     canvasSize.height,
@@ -2774,6 +2825,7 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 key={placed.uid}
                 placed={placed}
                 tarotCard={tarotCard}
+                locale={locale}
                 deckId={deckId}
                 themeId={themeId}
                 isLightTheme={theme.isLight}
@@ -2833,28 +2885,37 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               type="button"
               onClick={() => {
                 setSelectedCardUid(null);
-                onInspectCard(selectedTarotCard, selectedPlacedCard.reversed);
+                onInspectCard(
+                  selectedRawTarotCard ?? selectedTarotCard,
+                  selectedPlacedCard.reversed
+                );
               }}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--accent-contrast)] transition hover:brightness-110 active:scale-95"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--accent-contrast)] transition hover:brightness-110 active:scale-95"
             >
-              <Sparkles className="h-3 w-3" />
-              360° 赏析
+              <Sparkles className="h-3 w-3 shrink-0" />
+              {tr(locale, "360° 赏析", "360° View", "360° 鑑賞")}
             </button>
             <button
               type="button"
               onClick={() => handleToggleCardReversed(selectedPlacedCard.uid)}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)] active:scale-95"
+              title={tr(
+                locale,
+                "切换正位与逆位",
+                "Toggle upright / reversed",
+                "正位置・逆位置を反転"
+              )}
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)] active:scale-95"
             >
-              <RotateCw className="h-3 w-3 text-[var(--accent)]" />
-              旋转正逆
+              <RotateCw className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+              {tr(locale, "旋转正逆", "Rotate", "正逆回転")}
             </button>
             <button
               type="button"
               onClick={() => handleFlipCardBackDown(selectedPlacedCard.uid)}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] active:scale-95"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] active:scale-95"
             >
-              <FlipHorizontal2 className="h-3 w-3" />
-              盖回
+              <FlipHorizontal2 className="h-3 w-3 shrink-0" />
+              {tr(locale, "盖回", "Flip Back", "伏せる")}
             </button>
             <button
               type="button"
@@ -2862,7 +2923,13 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               className={`inline-flex items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-medium transition hover:bg-rose-500/20 active:scale-95 ${
                 theme.isLight ? "text-rose-700" : "text-rose-300"
               }`}
-              title="移出桌面"
+              title={tr(locale, "移出桌面", "Remove from table", "テーブルから戻す")}
+              aria-label={tr(
+                locale,
+                "移出桌面",
+                "Remove from table",
+                "テーブルから戻す"
+              )}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -2885,7 +2952,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
             exit={{ opacity: 0, y: 14, scale: 0.96, rotate: querentFacing ? 180 : 0 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             onPointerDown={(e) => e.stopPropagation()}
-            aria-label={`${selectedTarotCard.nameZh} 基础牌义浮窗`}
+            aria-label={tr(
+              locale,
+              `${selectedCardName} 基础牌义浮窗`,
+              `${selectedCardName} quick interpretation`,
+              `${selectedCardName} の基本解釈`
+            )}
             style={{ position: "fixed" }}
             className={`uranai-glass-strong gold-shimmer-border pointer-events-auto fixed right-3 z-[42] flex w-[min(368px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl shadow-[0_18px_52px_rgba(0,0,0,0.55)] sm:right-5 ${
               phase === "ribbon"
@@ -2900,7 +2972,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                   <span className="inline-flex items-center rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
                     {selectedSlotMeta
                       ? `${selectedPlacedCard.slotIndex + 1}. ${selectedSlotMeta.labelZh}`
-                      : `第 ${selectedRevealedIdx >= 0 ? selectedRevealedIdx + 1 : 1} / ${revealedOrderedCards.length} 张`}
+                      : tr(
+                          locale,
+                          `第 ${selectedRevealedIdx >= 0 ? selectedRevealedIdx + 1 : 1} / ${revealedOrderedCards.length} 张`,
+                          `Card ${selectedRevealedIdx >= 0 ? selectedRevealedIdx + 1 : 1} / ${revealedOrderedCards.length}`,
+                          `${selectedRevealedIdx >= 0 ? selectedRevealedIdx + 1 : 1} / ${revealedOrderedCards.length} 枚目`
+                        )}
                   </span>
                   <span
                     className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
@@ -2908,10 +2985,14 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                         ? theme.isLight
                           ? "border-amber-600/35 bg-amber-500/15 text-amber-900"
                           : "border-amber-400/35 bg-amber-400/15 text-amber-200"
-                        : "border-emerald-400/35 bg-emerald-400/15 text-emerald-300"
+                        : theme.isLight
+                          ? "border-emerald-700/35 bg-emerald-600/12 text-emerald-800"
+                          : "border-emerald-400/35 bg-emerald-400/15 text-emerald-300"
                     }`}
                   >
-                    {selectedPlacedCard.reversed ? "逆位" : "正位"}
+                    {selectedPlacedCard.reversed
+                      ? tr(locale, "逆位", "Reversed", "逆位置")
+                      : tr(locale, "正位", "Upright", "正位置")}
                   </span>
                   <span className="text-[10px] text-[var(--text-muted)]">
                     {selectedTarotCard.element}
@@ -2923,10 +3004,10 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     {selectedTarotCard.romanNumeral
                       ? `${selectedTarotCard.romanNumeral} · `
                       : ""}
-                    {selectedTarotCard.nameZh}
+                    {selectedCardName}
                   </h3>
                   <span className="truncate text-[11px] text-[var(--text-muted)]">
-                    {selectedTarotCard.nameEn}
+                    {selectedCardSecondary}
                   </span>
                 </div>
                 {selectedSlotMeta ? (
@@ -2942,7 +3023,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     <button
                       type="button"
                       onClick={() => handleCycleSelectedCard(-1)}
-                      aria-label="上一张已翻牌"
+                      aria-label={tr(
+                        locale,
+                        "上一张已翻牌",
+                        "Previous revealed card",
+                        "前のオープンカード"
+                      )}
                       className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
@@ -2950,7 +3036,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     <button
                       type="button"
                       onClick={() => handleCycleSelectedCard(1)}
-                      aria-label="下一张已翻牌"
+                      aria-label={tr(
+                        locale,
+                        "下一张已翻牌",
+                        "Next revealed card",
+                        "次のオープンカード"
+                      )}
                       className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -2960,7 +3051,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 <button
                   type="button"
                   onClick={() => setSelectedCardUid(null)}
-                  aria-label="关闭基础解析浮窗"
+                  aria-label={tr(
+                    locale,
+                    "关闭基础解析浮窗",
+                    "Close quick reading panel",
+                    "基本解釈パネルを閉じる"
+                  )}
                   className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -2984,14 +3080,14 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
             </div>
 
             {/* Aspect Mini Tabs */}
-            <div className="flex items-center gap-1 px-4 pt-2.5">
+            <div className="flex items-center gap-1 overflow-x-auto px-4 pt-2.5 no-scrollbar">
               {(
                 [
-                  { id: "general", label: "基础" },
-                  { id: "love", label: "爱情" },
-                  { id: "career", label: "事业" },
-                  { id: "wealth", label: "财富" },
-                  { id: "advice", label: "指引" },
+                  { id: "general", label: tr(locale, "基础", "Core", "基本") },
+                  { id: "love", label: tr(locale, "爱情", "Love", "恋愛") },
+                  { id: "career", label: tr(locale, "事业", "Career", "仕事") },
+                  { id: "wealth", label: tr(locale, "财富", "Wealth", "金運") },
+                  { id: "advice", label: tr(locale, "指引", "Advice", "助言") },
                 ] as const
               ).map((tab) => {
                 const active = floatReadingTab === tab.id;
@@ -3003,7 +3099,7 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                       soundEngine.playHoverTick(soundEnabled);
                       setFloatReadingTab(tab.id);
                     }}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                    className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                       active
                         ? "bg-[var(--accent)] text-[var(--accent-contrast)] shadow-sm"
                         : "bg-[var(--bg-surface)]/65 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -3043,7 +3139,9 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               </p>
               {floatReadingTab === "general" || floatReadingTab === "advice" ? (
                 <p className="mt-2 border-l-2 border-[var(--border-accent)] pl-2.5 font-serif text-[11px] italic text-[var(--accent-strong)]">
-                  “{selectedTarotCard.affirmation}”
+                  {locale === "ja"
+                    ? `「${selectedTarotCard.affirmation}」`
+                    : `“${selectedTarotCard.affirmation}”`}
                 </p>
               ) : null}
             </div>
@@ -3053,20 +3151,23 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               <button
                 type="button"
                 onClick={() => {
-                  onInspectCard(selectedTarotCard, selectedPlacedCard.reversed);
+                  onInspectCard(
+                    selectedRawTarotCard ?? selectedTarotCard,
+                    selectedPlacedCard.reversed
+                  );
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-1.5 text-[11px] font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-1.5 text-[11px] font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95"
               >
-                <Orbit className="h-3.5 w-3.5 text-[var(--accent)]" />
-                360° 赏析
+                <Orbit className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                {tr(locale, "360° 赏析", "360° Inspect", "360° 鑑賞")}
               </button>
               <button
                 type="button"
                 onClick={onOpenDrawer}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[11px] font-semibold text-[var(--accent-contrast)] shadow-[0_4px_16px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[11px] font-semibold text-[var(--accent-contrast)] shadow-[0_4px_16px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
               >
-                <BookOpen className="h-3.5 w-3.5" />
-                AI 深度综合解牌
+                <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                {tr(locale, "AI 深度综合解牌", "AI Full Reading", "AI 総合リーディング")}
               </button>
             </div>
           </motion.aside>
@@ -3104,7 +3205,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               <button
                 type="button"
                 onClick={handleRiffleShuffle}
-                aria-label="点击交错洗牌"
+                aria-label={tr(
+                  locale,
+                  "点击交错洗牌",
+                  "Tap to riffle shuffle deck",
+                  "タップしてリフルシャッフル"
+                )}
                 className="group relative cursor-pointer outline-none"
                 style={{
                   width: deckCardWidth,
@@ -3199,7 +3305,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               {!cleanMode ? (
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] tracking-wider text-[var(--text-secondary)]">
                   <span>
-                    剩余 {availableCardIds.length} / {activePoolCardIds.length} 张
+                    {tr(
+                      locale,
+                      `剩余 ${availableCardIds.length} / ${activePoolCardIds.length} 张`,
+                      `${availableCardIds.length} / ${activePoolCardIds.length} cards left`,
+                      `残り ${availableCardIds.length} / ${activePoolCardIds.length} 枚`
+                    )}
                   </span>
                   {onOpenDeckPoolModal ? (
                     <>
@@ -3210,7 +3321,7 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                           soundEngine.playHoverTick(soundEnabled);
                           onOpenDeckPoolModal();
                         }}
-                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
                       >
                         <Filter className="h-2.5 w-2.5" />
                         <span>{deckPoolShortLabel}</span>
@@ -3221,7 +3332,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     <>
                       <span className="opacity-40">·</span>
                       <span className="text-[var(--accent-strong)]">
-                        已洗牌 {shuffleCount} 次
+                        {tr(
+                          locale,
+                          `已洗牌 ${shuffleCount} 次`,
+                          `Shuffled ${shuffleCount}×`,
+                          `シャッフル ${shuffleCount} 回`
+                        )}
                       </span>
                     </>
                   ) : null}
@@ -3234,40 +3350,40 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                   <button
                     type="button"
                     onClick={handleEnterWash}
-                    className="uranai-pill-solid inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95"
+                    className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95"
                   >
-                    <Hand className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    桌布揉洗
+                    <Hand className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    {tr(locale, "桌布揉洗", "Wash", "ウォッシュ")}
                   </button>
 
                   <button
                     type="button"
                     onClick={handleRiffleShuffle}
                     disabled={deckAnim !== "idle"}
-                    className="uranai-pill-solid inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95 disabled:opacity-50"
+                    className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95 disabled:opacity-50"
                   >
-                    <Shuffle className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    交错洗牌
+                    <Shuffle className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    {tr(locale, "交错洗牌", "Riffle", "リフル")}
                   </button>
 
                   <button
                     type="button"
                     onClick={handleCutDeck}
                     disabled={deckAnim !== "idle"}
-                    className="uranai-pill-solid inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95 disabled:opacity-50"
+                    className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95 disabled:opacity-50"
                   >
-                    <Scissors className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    切牌
+                    <Scissors className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    {tr(locale, "切牌", "Cut", "カット")}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleEnterRibbon(false)}
                     disabled={deckAnim !== "idle" || availableCardIds.length === 0}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_24px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_24px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-50"
                   >
-                    <GalleryHorizontalEnd className="h-3.5 w-3.5" />
-                    拂动摊牌
+                    <GalleryHorizontalEnd className="h-3.5 w-3.5 shrink-0" />
+                    {tr(locale, "拂动摊牌", "Ribbon", "リボン展開")}
                   </button>
                 </div>
               ) : null}
@@ -3294,12 +3410,22 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
           {/* Instructional floating ritual whisper */}
           {!cleanMode ? (
             <div className="pointer-events-none absolute top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] left-1/2 z-[120] -translate-x-1/2">
-              <div className="uranai-pill-solid flex items-center gap-2 rounded-full px-4 py-1.5 text-xs text-[var(--text-primary)]">
-                <Orbit className="h-3.5 w-3.5 animate-spin text-[var(--accent)] [animation-duration:9s]" />
-                <span className="whitespace-nowrap">
+              <div className="uranai-pill-solid flex max-w-[92vw] items-center gap-2 rounded-full px-4 py-1.5 text-xs text-[var(--text-primary)]">
+                <Orbit className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)] [animation-duration:9s]" />
+                <span className="truncate">
                   {isGatheringWash
-                    ? `正在聚拢全部 ${washCardIds.length} 张牌并按揉洗顺序整牌…`
-                    : `正在桌上揉洗全部 ${washCardIds.length} 张牌 · 单手或双手画圈搓揉`}
+                    ? tr(
+                        locale,
+                        `正在聚拢全部 ${washCardIds.length} 张牌并按揉洗顺序整牌…`,
+                        `Gathering ${washCardIds.length} cards in washed order…`,
+                        `全 ${washCardIds.length} 枚をシャッフル順に集めています…`
+                      )
+                    : tr(
+                        locale,
+                        `正在桌上揉洗全部 ${washCardIds.length} 张牌 · 单手或双手画圈搓揉`,
+                        `Washing ${washCardIds.length} cards · Swirl in circles across the cloth`,
+                        `全 ${washCardIds.length} 枚をウォッシュ中 · 円を描くように混ぜてください`
+                      )}
                 </span>
               </div>
             </div>
@@ -3360,20 +3486,22 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 type="button"
                 onClick={handleScatterWashAgain}
                 disabled={isGatheringWash}
-                className="uranai-pill-solid inline-flex items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 disabled:opacity-45"
+                className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 disabled:opacity-45"
               >
-                <Shuffle className="h-3.5 w-3.5 text-[var(--accent)]" />
-                重新打散
+                <Shuffle className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                {tr(locale, "重新打散", "Scatter", "再シャッフル")}
               </button>
 
               <button
                 type="button"
                 onClick={handleGatherWashToRibbon}
                 disabled={isGatheringWash}
-                className="inline-flex items-center gap-2 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_8px_28px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-60"
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_8px_28px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-60"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                {isGatheringWash ? "正在聚拢整牌…" : "聚拢整牌并准备摊牌"}
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                {isGatheringWash
+                  ? tr(locale, "正在聚拢整牌…", "Gathering…", "集めています…")
+                  : tr(locale, "聚拢整牌并准备摊牌", "Gather & Spread", "集めて展開する")}
               </button>
             </div>
           ) : null}
@@ -3474,7 +3602,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
 
                 <div className="mt-1 flex justify-center px-4">
                   <span className="uranai-pill-solid rounded-full px-4 py-1.5 text-center text-[11px] font-medium tracking-wide text-[var(--accent-strong)] shadow-lg sm:text-xs">
-                    ✦ 用手指沿桌布向右拂动，将牌如丝带般摊开
+                    {tr(
+                      locale,
+                      "✦ 用手指沿桌布向右拂动，将牌如丝带般摊开",
+                      "✦ Sweep right across the cloth to fan the cards into a ribbon",
+                      "✦ クロスに沿って右へスワイプし、カードをリボン状に広げます"
+                    )}
                   </span>
                 </div>
               </div>
@@ -3491,17 +3624,43 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                   ),
                 }}
               >
-                <span className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] text-[var(--text-secondary)]">
-                  <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                  {hoveredRibbonIdx !== null
-                    ? `已指向第 ${hoveredRibbonIdx + 1} / ${ribbonCards.length} 张 · 轻点或上拖出牌`
-                    : allSpreadSlotsFilled
-                      ? `牌阵已满（牌扇余 ${ribbonCards.length} 张）· 可继续补牌或专注桌面`
-                      : activeSpread
-                        ? `共展开 ${ribbonCards.length} 张牌 · 下一牌位：${
-                            mappedSlots.find((s) => s.isNext)?.slot.labelZh ?? "补牌"
-                          }`
-                        : `共展开 ${ribbonCards.length} 张牌 · 轻点或向上拖出至绒布任意位置`}
+                <span className="uranai-pill-solid inline-flex max-w-[92vw] items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] text-[var(--text-secondary)]">
+                  <Sparkles className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+                  <span className="truncate">
+                    {hoveredRibbonIdx !== null
+                      ? tr(
+                          locale,
+                          `已指向第 ${hoveredRibbonIdx + 1} / ${ribbonCards.length} 张 · 轻点或上拖出牌`,
+                          `Card ${hoveredRibbonIdx + 1} / ${ribbonCards.length} · Tap or drag up to draw`,
+                          `${hoveredRibbonIdx + 1} / ${ribbonCards.length} 枚目 · タップまたは上へドラッグで引く`
+                        )
+                      : allSpreadSlotsFilled
+                        ? tr(
+                            locale,
+                            `牌阵已满（牌扇余 ${ribbonCards.length} 张）· 可继续补牌或专注桌面`,
+                            `Spread full (${ribbonCards.length} left) · Draw clarifiers or focus table`,
+                            `配置完了（残り ${ribbonCards.length} 枚）· 補助カードを引くか集中表示へ`
+                          )
+                        : activeSpread
+                          ? tr(
+                              locale,
+                              `共展开 ${ribbonCards.length} 张牌 · 下一牌位：${
+                                mappedSlots.find((s) => s.isNext)?.slot.labelZh ?? "补牌"
+                              }`,
+                              `${ribbonCards.length} cards fanned · Next: ${
+                                mappedSlots.find((s) => s.isNext)?.slot.labelZh ?? "Clarifier"
+                              }`,
+                              `${ribbonCards.length} 枚展開中 · 次の位置：${
+                                mappedSlots.find((s) => s.isNext)?.slot.labelZh ?? "補助"
+                              }`
+                            )
+                          : tr(
+                              locale,
+                              `共展开 ${ribbonCards.length} 张牌 · 轻点或向上拖出至绒布任意位置`,
+                              `${ribbonCards.length} cards fanned · Tap or drag up onto the cloth`,
+                              `${ribbonCards.length} 枚展開中 · タップまたは上へドラッグして配置`
+                            )}
+                  </span>
                 </span>
               </div>
             ) : null}
@@ -3579,8 +3738,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     onClick={() => animateSpreadProgress(1, 650)}
                     className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
                   >
-                    <Wand2 className="h-3.5 w-3.5" />
-                    一键丝带摊牌
+                    <Wand2 className="h-3.5 w-3.5 shrink-0" />
+                    {tr(locale, "一键丝带摊牌", "Auto Ribbon", "一括リボン展開")}
                   </button>
                 ) : null}
 
@@ -3594,8 +3753,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     }
                     className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95"
                   >
-                    <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    收拢牌堆
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    {tr(locale, "收拢牌堆", "Gather", "まとめる")}
                   </button>
                 ) : (
                   <button
@@ -3603,8 +3762,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     onClick={() => setPhase("stack")}
                     className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95"
                   >
-                    <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    返回叠牌
+                    <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    {tr(locale, "返回叠牌", "Stack", "山札へ")}
                   </button>
                 )}
 
@@ -3613,9 +3772,13 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                   onClick={handleEnterWash}
                   className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95"
                 >
-                  <Hand className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span className="hidden sm:inline">桌布搓牌</span>
-                  <span className="sm:hidden">搓牌</span>
+                  <Hand className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                  <span className="hidden sm:inline">
+                    {tr(locale, "桌布搓牌", "Wash", "ウォッシュ")}
+                  </span>
+                  <span className="sm:hidden">
+                    {tr(locale, "搓牌", "Wash", "混ぜる")}
+                  </span>
                 </button>
 
                 {placedCards.length > 0 ? (
@@ -3628,8 +3791,13 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                         : "uranai-pill-solid border-[var(--border-accent)] text-[var(--accent-strong)] hover:brightness-110"
                     }`}
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    收起牌扇 · 专注桌面
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden sm:inline">
+                      {tr(locale, "收起牌扇 · 专注桌面", "Hide Ribbon · Focus", "扇を閉じて集中")}
+                    </span>
+                    <span className="sm:hidden">
+                      {tr(locale, "专注桌面", "Focus", "集中表示")}
+                    </span>
                   </button>
                 ) : null}
               </div>
@@ -3681,8 +3849,13 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 onClick={handleRevealAll}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_24px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                一键全翻 ({unrevealedCount})
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                {tr(
+                  locale,
+                  `一键全翻 (${unrevealedCount})`,
+                  `Flip All (${unrevealedCount})`,
+                  `すべて開く (${unrevealedCount})`
+                )}
               </button>
             ) : null}
 
@@ -3692,8 +3865,13 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               disabled={availableCardIds.length === 0}
               className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] active:scale-95 disabled:opacity-45"
             >
-              <GalleryHorizontalEnd className="h-3.5 w-3.5 text-[var(--accent)]" />
-              重新展开牌扇
+              <GalleryHorizontalEnd className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="hidden sm:inline">
+                {tr(locale, "重新展开牌扇", "Open Ribbon", "リボンを再展開")}
+              </span>
+              <span className="sm:hidden">
+                {tr(locale, "展开牌扇", "Ribbon", "リボン")}
+              </span>
             </button>
 
             {activeSpread && placedCards.length > 0 ? (
@@ -3702,8 +3880,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 onClick={handleAlignSpread}
                 className="uranai-pill-solid hidden items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95 sm:inline-flex"
               >
-                <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
-                对齐牌阵
+                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                {tr(locale, "对齐牌阵", "Align Spread", "スプレッド整列")}
               </button>
             ) : null}
 
@@ -3711,10 +3889,14 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               <button
                 type="button"
                 onClick={handleResetAll}
+                title={tr(locale, "清空重来", "Reset table", "テーブルをリセット")}
+                aria-label={tr(locale, "清空重来", "Reset table", "テーブルをリセット")}
                 className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-rose-400/45 hover:text-rose-200 active:scale-95"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">清空重来</span>
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">
+                  {tr(locale, "清空重来", "Reset", "リセット")}
+                </span>
               </button>
             ) : null}
           </motion.div>
@@ -3722,12 +3904,12 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
       </AnimatePresence>
 
       {/* =====================================================================
-          LAYER 4 (z-40): Discreet Corner Floating Controls / Zero-Chrome Toggle
+          LAYER 4 (z-45): Discreet Corner Floating Controls / Zero-Chrome Toggle
          ===================================================================== */}
       {cleanMode ? (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="pointer-events-auto fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-40 sm:right-5"
+          className="pointer-events-auto fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-[45] sm:right-5"
         >
           <button
             type="button"
@@ -3735,8 +3917,8 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               soundEngine.playHoverTick(soundEnabled);
               setCleanMode(false);
             }}
-            aria-label="退出纯净视图"
-            title="恢复桌面控制栏"
+            aria-label={tr(locale, "退出纯净视图", "Exit clean view", "クリーン表示を終了")}
+            title={tr(locale, "恢复桌面控制栏", "Restore tabletop controls", "コントロールバーを表示")}
             className="uranai-pill-solid flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] opacity-45 transition hover:opacity-100 hover:text-[var(--accent-strong)] active:scale-95"
           >
             <Eye className="h-4 w-4" />
@@ -3745,7 +3927,7 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
       ) : (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-start justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5"
+          className="pointer-events-none fixed inset-x-0 top-0 z-[45] flex items-start justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5"
         >
           {/* TOP-LEFT CLUSTER */}
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -3753,10 +3935,14 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
             <button
               type="button"
               onClick={onExit}
-              className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95"
+              aria-label={tr(locale, "退出桌面", "Exit tabletop", "テーブルを終了")}
+              title={tr(locale, "退出虚拟桌面", "Exit virtual tabletop", "バーチャルテーブルを終了")}
+              className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95"
             >
-              <ArrowLeft className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span className="hidden sm:inline">退出桌面</span>
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="hidden sm:inline">
+                {tr(locale, "退出桌面", "Exit", "終了")}
+              </span>
             </button>
 
             {/* Compact Spread Selector Pill + Floating Popover */}
@@ -3767,11 +3953,13 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                   soundEngine.playHoverTick(soundEnabled);
                   setSpreadMenuOpen((o) => !o);
                 }}
-                className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95"
+                className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95"
               >
-                <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
-                <span className="max-w-[96px] truncate sm:max-w-[132px]">
-                  {activeSpread ? activeSpread.nameZh : "自由排布"}
+                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span className="max-w-[96px] truncate sm:max-w-[136px]">
+                  {activeSpread
+                    ? activeSpread.nameZh
+                    : tr(locale, "自由排布", "Free Layout", "フリー配置")}
                 </span>
                 {activeSpread ? (
                   <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
@@ -3783,7 +3971,7 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                   </span>
                 ) : null}
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform ${
+                  className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${
                     spreadMenuOpen ? "rotate-180" : ""
                   }`}
                 />
@@ -3809,9 +3997,16 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                       }`}
                     >
                       <div>
-                        <div className="text-xs font-semibold">自由排布</div>
+                        <div className="text-xs font-semibold">
+                          {tr(locale, "自由排布", "Free Layout", "フリー配置")}
+                        </div>
                         <div className="text-[10px] text-[var(--text-muted)]">
-                          不限张数 · 随心放置与补牌
+                          {tr(
+                            locale,
+                            "不限张数 · 随心放置与补牌",
+                            "Unlimited cards · Place freely anywhere",
+                            "枚数制限なし・自由に配置と補助引き"
+                          )}
                         </div>
                       </div>
                       {spreadId === "free" ? (
@@ -3822,7 +4017,7 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                     <div className="gold-divider my-1 opacity-55" />
 
                     <div className="max-h-[54vh] space-y-0.5 overflow-y-auto">
-                      {SPREADS.map((sp) => {
+                      {localizedSpreads.map((sp) => {
                         const active = spreadId === sp.id;
                         return (
                           <button
@@ -3836,10 +4031,16 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                             }`}
                           >
                             <div className="min-w-0 pr-2">
-                              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
                                 <span>{sp.nameZh}</span>
-                                <span className="rounded-full border border-[var(--border-subtle)] px-1.5 py-0.2 text-[9px] font-normal text-[var(--text-muted)]">
-                                  {sp.cardCount} 张 · {sp.difficulty}
+                                <span className="whitespace-nowrap rounded-full border border-[var(--border-subtle)] px-1.5 py-0.2 text-[9px] font-normal text-[var(--text-muted)]">
+                                  {tr(
+                                    locale,
+                                    `${sp.cardCount} 张`,
+                                    `${sp.cardCount} ${sp.cardCount === 1 ? "card" : "cards"}`,
+                                    `${sp.cardCount} 枚`
+                                  )}{" "}
+                                  · {localizeDifficulty(sp.difficulty, locale)}
                                 </span>
                               </div>
                               <div className="truncate text-[10px] text-[var(--text-muted)]">
@@ -3867,10 +4068,15 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                   setSpreadMenuOpen(false);
                   onOpenDeckPoolModal();
                 }}
-                className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 sm:px-3"
-                title="设置参与洗牌的牌池范围（全牌 78 张 / 仅大阿卡纳 / 仅小牌 / 花色 / 单张剔除）"
+                className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 sm:px-3"
+                title={tr(
+                  locale,
+                  "设置参与洗牌的牌池范围（全牌 78 张 / 仅大阿卡纳 / 仅小牌 / 花色 / 单张剔除）",
+                  "Configure active card pool (Full 78 / Major / Minor / Suits / Exclusions)",
+                  "使用するカードプールを設定（全78枚 / 大アルカナ / 小アルカナ / スート / 個別除外）"
+                )}
               >
-                <Filter className="h-3.5 w-3.5 text-[var(--accent)]" />
+                <Filter className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                 <span className="whitespace-nowrap">{deckPoolShortLabel}</span>
               </button>
             ) : null}
@@ -3879,28 +4085,44 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
             <button
               type="button"
               onClick={onOpenClothSheet}
-              className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 sm:px-3"
-              title={`切换桌布（当前：${theme.clothNameZh}）`}
+              className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 sm:px-3"
+              title={tr(
+                locale,
+                `切换桌布（当前：${theme.clothNameZh}）`,
+                `Switch altar cloth (Current: ${theme.clothNameZh})`,
+                `クロスを切替（現在：${theme.clothNameZh}）`
+              )}
+              aria-label={tr(locale, "换桌布", "Switch cloth", "クロス切替")}
             >
               <span
-                className="h-3.5 w-3.5 rounded-full border border-white/30 shadow-inner"
+                className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/30 shadow-inner"
                 style={{
                   background: `linear-gradient(135deg, ${theme.swatches[1]} 0%, ${theme.swatches[2]} 100%)`,
                 }}
               />
-              <span className="hidden md:inline">换桌布</span>
+              <span className="hidden md:inline">
+                {tr(locale, "换桌布", "Cloth", "クロス")}
+              </span>
             </button>
 
             {/* Deck Switch Pill */}
             <button
               type="button"
               onClick={onOpenDeckSheet}
-              className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 sm:px-3"
-              title={`切换卡组（当前：${deck.nameZh}）`}
+              className="uranai-pill-solid inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 sm:px-3"
+              title={tr(
+                locale,
+                `切换卡组（当前：${deck.nameZh}）`,
+                `Switch deck (Current: ${deck.nameZh})`,
+                `デッキを切替（現在：${deck.nameZh}）`
+              )}
+              aria-label={tr(locale, "切换卡组", "Switch deck", "デッキ切替")}
             >
-              <Palette className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <Palette className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
               <span className="hidden sm:inline">
-                {deckId === "mucha-hamster" ? "穆夏仓鼠" : "伟特"}
+                {deckId === "mucha-hamster"
+                  ? tr(locale, "穆夏仓鼠", "Mucha", "ミュシャ")
+                  : tr(locale, "伟特", "RWS", "ウェイト")}
               </span>
             </button>
           </div>
@@ -3910,13 +4132,21 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
             {/* Screen Wake Lock Indicator */}
             {wakeLockActive ? (
               <div
-                title="屏幕常亮已开启，桌布不会自动息屏"
-                className="uranai-pill-solid hidden h-9 items-center gap-1.5 rounded-full px-2.5 text-[11px] text-[var(--text-secondary)] md:inline-flex"
+                title={tr(
+                  locale,
+                  "屏幕常亮已开启，桌布不会自动息屏",
+                  "Screen wake lock active — display stays awake",
+                  "画面常時点灯オン（自動スリープ防止）"
+                )}
+                className="uranai-pill-solid hidden h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] text-[var(--text-secondary)] md:inline-flex"
               >
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-                <span>常亮</span>
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+                <span>{tr(locale, "常亮", "Awake", "常時点灯")}</span>
               </div>
             ) : null}
+
+            {/* Compact Language Switcher (Always reachable on full-screen /table) */}
+            <LanguageSwitcher compact />
 
             {/* Querent-Facing 180° Toggle */}
             <button
@@ -3926,16 +4156,24 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 triggerHaptic(10);
                 onToggleQuerentFacing();
               }}
-              title="对坐翻转：将桌面卡牌旋转 180° 面向桌对面来访者"
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition active:scale-95 sm:px-3 ${
+              title={tr(
+                locale,
+                "对坐翻转：将桌面卡牌旋转 180° 面向桌对面来访者",
+                "Flip 180°: Rotate cards to face someone across the table",
+                "対面反転：対面の相手から見やすいようカードを 180° 回転"
+              )}
+              aria-label={tr(locale, "对坐翻转", "Flip 180°", "対面反転")}
+              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition active:scale-95 sm:px-3 ${
                 querentFacing
                   ? "border border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] shadow-[0_0_16px_var(--cloth-glow)]"
                   : "uranai-pill-solid text-[var(--text-primary)] hover:border-[var(--border-accent)]"
               }`}
             >
-              <FlipVertical2 className="h-3.5 w-3.5" />
+              <FlipVertical2 className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden lg:inline">
-                {querentFacing ? "对坐 180°" : "对坐翻转"}
+                {querentFacing
+                  ? tr(locale, "对坐 180°", "Flipped 180°", "対面 180°")
+                  : tr(locale, "对坐翻转", "Flip 180°", "対面反転")}
               </span>
             </button>
 
@@ -3944,7 +4182,16 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
               <button
                 type="button"
                 onClick={onToggleFullscreen}
-                title={isFullscreen ? "退出全屏" : "全屏桌布模式"}
+                title={
+                  isFullscreen
+                    ? tr(locale, "退出全屏", "Exit fullscreen", "全画面を終了")
+                    : tr(locale, "全屏桌布模式", "Enter fullscreen", "全画面表示")
+                }
+                aria-label={
+                  isFullscreen
+                    ? tr(locale, "退出全屏", "Exit fullscreen", "全画面を終了")
+                    : tr(locale, "全屏桌布模式", "Enter fullscreen", "全画面表示")
+                }
                 className="uranai-pill-solid hidden h-9 w-9 items-center justify-center rounded-full text-[var(--text-primary)] transition hover:border-[var(--border-accent)] active:scale-95 sm:inline-flex"
               >
                 {isFullscreen ? (
@@ -3964,7 +4211,13 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 setSpreadMenuOpen(false);
                 setCleanMode(true);
               }}
-              title="纯净视图：隐藏全部控制栏，专注沉浸式桌面仪式"
+              title={tr(
+                locale,
+                "纯净视图：隐藏全部控制栏，专注沉浸式桌面仪式",
+                "Clean view: hide controls for an immersive ritual",
+                "クリーン表示：UIを隠して儀礼に集中"
+              )}
+              aria-label={tr(locale, "纯净视图", "Clean view", "クリーン表示")}
               className="uranai-pill-solid inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95"
             >
               <EyeOff className="h-3.5 w-3.5" />
@@ -3977,10 +4230,10 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
                 soundEngine.playHoverTick(soundEnabled);
                 onOpenDrawer();
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-3.5 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-3.5 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>解牌 & AI</span>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span>{tr(locale, "解牌 & AI", "Read & AI", "解釈 & AI")}</span>
               <span className="rounded-full bg-black/20 px-1.5 py-0.5 text-[10px] font-bold">
                 {revealedCount}/{placedCards.length}
               </span>
@@ -3992,9 +4245,14 @@ export const VirtualTableCanvas = React.memo(function VirtualTableCanvas({
       {/* Subtle Querent-Facing Indicator Pill (when active and not cleanMode) */}
       {querentFacing && !cleanMode ? (
         <div className="pointer-events-none fixed top-[max(3.6rem,calc(env(safe-area-inset-top)+2.85rem))] right-3 z-[36] sm:right-5">
-          <span className="uranai-pill-solid inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
-            <RotateCw className="h-2.5 w-2.5" />
-            对坐视角 · 桌面牌面已翻转 180°
+          <span className="uranai-pill-solid inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
+            <RotateCw className="h-2.5 w-2.5 shrink-0" />
+            {tr(
+              locale,
+              "对坐视角 · 桌面牌面已翻转 180°",
+              "Querent View · Cards rotated 180°",
+              "対面モード · カードを 180° 反転中"
+            )}
           </span>
         </div>
       ) : null}

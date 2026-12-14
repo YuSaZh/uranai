@@ -2,8 +2,16 @@
 
 import { memo, useId, useState } from "react";
 import type { DeckId, SuitType, TarotCard, ThemeId } from "@/types/tarot";
+import { useUranai } from "@/context/UranaiProvider";
 import { getDeckBackImagePath } from "@/data/decks";
 import { getThemeById } from "@/data/themes";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  localizeSuit,
+  tr,
+} from "@/lib/i18n";
 
 export interface CardBackArtworkProps {
   deckId: DeckId;
@@ -570,6 +578,7 @@ export const CardBackArtwork = memo(function CardBackArtwork({
   themeId,
   lightweight = false,
 }: CardBackArtworkProps) {
+  const { locale } = useUranai();
   const stateKey = `${deckId}:${lightweight ? 1 : 0}`;
   // 0 = primary (thumb in lightweight mode, full otherwise), 1 = full-res fallback, 2 = SVG fallback
   const [fallbackState, setFallbackState] = useState<{
@@ -581,6 +590,18 @@ export const CardBackArtwork = memo(function CardBackArtwork({
   const backImagePath = getDeckBackImagePath(deckId);
   const theme = getThemeById(themeId ?? "celestial-velvet");
   const accentColor = theme.cssVars["--accent"] ?? "#d4af37";
+  const muchaBackAlt = tr(
+    locale,
+    "穆夏仓鼠塔罗牌背",
+    "Mucha Hamster Tarot Card Back",
+    "ミュシャ風ハムスタータロット裏面"
+  );
+  const rwsBackAlt = tr(
+    locale,
+    "经典韦特塔罗牌背",
+    "Rider-Waite Tarot Card Back",
+    "ウェイト版タロット裏面"
+  );
 
   if (lightweight) {
     if (deckId === "mucha-hamster") {
@@ -595,7 +616,7 @@ export const CardBackArtwork = memo(function CardBackArtwork({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
-          alt="穆夏仓鼠塔罗牌背"
+          alt={muchaBackAlt}
           draggable={false}
           decoding="async"
           onError={() => {
@@ -615,7 +636,7 @@ export const CardBackArtwork = memo(function CardBackArtwork({
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={getLightweightRwsBackUri(accentColor)}
-        alt="经典韦特塔罗牌背"
+        alt={rwsBackAlt}
         draggable={false}
         decoding="async"
         className="block h-full w-full select-none bg-[#0b0f21] object-cover"
@@ -630,7 +651,7 @@ export const CardBackArtwork = memo(function CardBackArtwork({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={backImagePath}
-            alt="穆夏仓鼠塔罗牌背"
+            alt={muchaBackAlt}
             draggable={false}
             decoding="async"
             onError={() => setFallbackState({ key: stateKey, stage: 2 })}
@@ -655,15 +676,14 @@ export const CardBackArtwork = memo(function CardBackArtwork({
 interface SuitTheme {
   tint: string;
   accent: string;
-  labelZh: string;
 }
 
 const SUIT_THEMES: Record<SuitType, SuitTheme> = {
-  major: { tint: "#e6d2a2", accent: "#c5973b", labelZh: "大阿卡纳" },
-  wands: { tint: "#e6c3a4", accent: "#b9673c", labelZh: "火 · 权杖" },
-  cups: { tint: "#bfd4d8", accent: "#4e8390", labelZh: "水 · 圣杯" },
-  swords: { tint: "#ccd2df", accent: "#606e8c", labelZh: "风 · 宝剑" },
-  pentacles: { tint: "#ccd8bd", accent: "#6d8855", labelZh: "土 · 星币" },
+  major: { tint: "#e6d2a2", accent: "#c5973b" },
+  wands: { tint: "#e6c3a4", accent: "#b9673c" },
+  cups: { tint: "#bfd4d8", accent: "#4e8390" },
+  swords: { tint: "#ccd2df", accent: "#606e8c" },
+  pentacles: { tint: "#ccd8bd", accent: "#6d8855" },
 };
 
 function getDisplayNumeral(card: TarotCard): string {
@@ -792,12 +812,19 @@ function SuitArtNouveauEmblem({ suit, goldId }: { suit: SuitType; goldId: string
 }
 
 export function MuchaFallbackFront({ card }: { card: TarotCard }) {
+  const { locale } = useUranai();
   const uid = useId().replace(/:/g, "");
   const paperId = `mucha-paper-${uid}`;
   const goldId = `mucha-gold-${uid}`;
   const washId = `mucha-wash-${uid}`;
+  const localizedCard = localizeCard(card, locale);
+  const displayName = getCardDisplayName(card, locale);
+  const secondaryName = getCardSecondaryName(card, locale);
+  const suitLabel = localizeSuit(card.suit, locale);
   const suitTheme = SUIT_THEMES[card.suit] ?? SUIT_THEMES.major;
   const displayNumeral = getDisplayNumeral(card);
+  const titleFontSize =
+    displayName.length > 14 ? 13 : displayName.length > 9 ? 16.5 : 21;
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#f5edd9]">
@@ -806,7 +833,12 @@ export function MuchaFallbackFront({ card }: { card: TarotCard }) {
         className="h-full w-full select-none"
         preserveAspectRatio="xMidYMid slice"
         role="img"
-        aria-label={`${card.nameZh} ${card.nameEn} 穆夏仓鼠原画排期绘制中`}
+        aria-label={tr(
+          locale,
+          `${displayName} ${card.nameEn} 穆夏仓鼠原画排期绘制中`,
+          `${displayName} — Mucha Hamster Artwork Coming Soon`,
+          `${displayName} (${card.nameEn}) ミュシャハムスター原画制作中`
+        )}
       >
         <defs>
           <linearGradient id={paperId} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -1021,12 +1053,12 @@ export function MuchaFallbackFront({ card }: { card: TarotCard }) {
             y="-4"
             textAnchor="middle"
             fill="#2d2116"
-            fontSize="21"
+            fontSize={titleFontSize}
             fontWeight="700"
-            letterSpacing="2"
+            letterSpacing={locale === "en" ? "0.8" : "2"}
             style={{ fontFamily: "var(--font-serif), Georgia, serif" }}
           >
-            {card.nameZh}
+            {displayName}
           </text>
 
           <text
@@ -1036,9 +1068,9 @@ export function MuchaFallbackFront({ card }: { card: TarotCard }) {
             fill="#6e5739"
             fontSize="9.5"
             fontWeight="600"
-            letterSpacing="1.8"
+            letterSpacing="1.6"
           >
-            {card.nameEn.toUpperCase()}
+            {secondaryName.toUpperCase()}
           </text>
 
           {/* Element & suit micro-badge */}
@@ -1051,7 +1083,7 @@ export function MuchaFallbackFront({ card }: { card: TarotCard }) {
             fontWeight="600"
             letterSpacing="1.1"
           >
-            {`${card.element} · ${suitTheme.labelZh}`}
+            {`${localizedCard.element} · ${suitLabel}`}
           </text>
         </g>
 
@@ -1075,11 +1107,16 @@ export function MuchaFallbackFront({ card }: { card: TarotCard }) {
             y="3.5"
             textAnchor="middle"
             fill="#5e4727"
-            fontSize="9.2"
+            fontSize={locale === "en" ? "7.6" : "9.2"}
             fontWeight="600"
-            letterSpacing="0.8"
+            letterSpacing="0.6"
           >
-            穆夏仓鼠原画排期绘制中
+            {tr(
+              locale,
+              "穆夏仓鼠原画排期绘制中",
+              "ARTWORK COMING SOON",
+              "ミュシャハムスター原画制作中"
+            )}
           </text>
         </g>
       </svg>

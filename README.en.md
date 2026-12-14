@@ -20,11 +20,13 @@
   <img src="https://img.shields.io/badge/TypeScript-5-09090f?style=flat-square&logo=typescript&logoColor=a78bfa&labelColor=181628" alt="TypeScript 5" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-09090f?style=flat-square&logo=tailwindcss&logoColor=38bdf8&labelColor=181628" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Decks-78×2_HD-d4af37?style=flat-square&labelColor=181628" alt="78x2 HD Decks" />
+  <img src="https://img.shields.io/badge/i18n-ZH_·_EN_·_JA-e0a4ff?style=flat-square&labelColor=181628" alt="Trilingual ZH / EN / JA" />
   <img src="https://img.shields.io/badge/Docker-Standalone-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=181628" alt="Docker Ready" />
   <img src="https://img.shields.io/badge/PWA-Mobile_First-3db88c?style=flat-square&labelColor=181628" alt="PWA Ready" />
 </p>
 
 <p>
+  <a href="#-interactive-demos">Live Demos</a> &nbsp;·&nbsp;
   <a href="#-live-screenshots">Screenshots</a> &nbsp;·&nbsp;
   <a href="#-key-features">Features</a> &nbsp;·&nbsp;
   <a href="#-dual-full-78-card-hd-decks">Dual Decks</a> &nbsp;·&nbsp;
@@ -40,6 +42,39 @@
 ## ✨ Overview
 
 **Uranai** brings the physical weight, lighting, and quiet ritual of real Tarot reading to the modern web. Whether you are drawing a mindful Daily Oracle under the current lunar phase, sweeping a full 78-card ribbon across a velvet virtual tabletop on an iPad, or laying out your own physical Tarot cards and using the Physical Deck Companion for rapid lookup and AI synthesis, Uranai delivers fluid 60fps ergonomics across phones, tablets, and desktops.
+
+---
+
+## 🎬 Interactive Demos
+
+<div align="center">
+  <img src="./docs/images/demo-table-shuffle-en.gif" alt="Virtual Tabletop Shuffle Demo: Riffle, 78-Card Wash, Silk Ribbon & Spread Reveal" width="100%" />
+  <br />
+  <strong>Virtual Tabletop Shuffle Mode (<code>/table</code>)</strong>
+  <br />
+  <sub>Riffle shuffle · Full 78-card 2D physics wash on cloth · Vortex gather · Curved silk ribbon draw &amp; spread reveal</sub>
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/images/demo-daily-draw-en.gif" alt="Daily Card Draw Demo: Specular Sheen, 3D Flip & Oracle Insight" width="100%" />
+      <br />
+      <strong>Daily Oracle Draw (<code>/</code>)</strong>
+      <br />
+      <sub>Floating 3D specular sheen · Tactile flip reveal · Dynamic gold foil tilt &amp; daily guidance</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/images/demo-card-inspector-en.gif" alt="360° Card Inspector Demo: Free-Orbit Spin, Gilded Slab Edge & Multi-Domain Reading" width="100%" />
+      <br />
+      <strong>360° Free-Orbit Card Inspector</strong>
+      <br />
+      <sub>Smooth 360° front/back orbit · 350gsm gilded slab edges · Interactive Love / Career / Wealth tabs</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -115,6 +150,10 @@
 ### 5. Arcana Gallery & Cross-Device History Sync
 - **78-Card Arcana Gallery (`/gallery`)**: Instant search, arcana/suit filtering, dual-deck toggle, and iOS Safari-safe pre-generated WebP thumbnails with multi-stage fallbacks.
 - **History & Optional Cloud Sync (`/history`)**: Automatically logs readings with personal journal notes and JSON backup/restore; works out of the box with browser storage and upgrades seamlessly to multi-device sync when Supabase is configured.
+
+### 6. Full Trilingual UI (ZH / EN / JA)
+- **Browser Auto-Detection & One-Tap Switcher**: Automatically detects your browser locale on first visit (**简体中文 / English / 日本語**) and lets you switch instantly via a compact switcher in the header, Virtual Tabletop bar, or Settings.
+- **Complete 78-Card EN/JA/ZH Encyclopedias & Localized AI**: Every card ships with full upright & reversed 5-dimension meanings in English, Japanese, and Chinese, paired with localized spread/deck/cloth metadata and streaming AI readings in your selected language.
 
 ---
 
@@ -223,7 +262,7 @@ Exposed on port **`3232`** by default (customizable via `URANAI_PORT` in `.env`)
 
 ```text
 uranai/
-├── docs/images/                 # README showcase banners & live screenshots
+├── docs/images/                 # README banners, localized animated demos & live screenshots
 ├── public/
 │   ├── decks/
 │   │   ├── mucha-hamster/       # 78 HD Mucha Hamster artworks, custom back & WebP thumbs
@@ -237,8 +276,14 @@ uranai/
 │   │   ├── settings/            # Cloth Texture Studio controls
 │   │   ├── table/               # Virtual Tabletop canvas, reading drawer & floating card popup
 │   │   └── tarot/               # 3D cards, 360° inspector, ClothStage & Deck Pool modal
-│   ├── data/                    # 78-card encyclopedia, 6 spreads, 2 decks & 5 themes
-│   └── lib/                     # Gyroscope engine, cloth textures, deck pool, sound & storage sync
+│   ├── data/
+│   │   ├── tarot-cards.ts       # Complete 78-card Chinese Tarot encyclopedia
+│   │   ├── tarot-cards-en.ts    # Complete 78-card English Tarot encyclopedia
+│   │   ├── tarot-cards-ja.ts    # Complete 78-card Japanese Tarot encyclopedia
+│   │   └── ...                  # 6 spreads, 2 decks, 5 themes & locale metadata
+│   └── lib/
+│       ├── i18n/                # Trilingual i18n engine, browser locale detection & localization helpers
+│       └── ...                  # Gyroscope engine, cloth textures, deck pool, sound & storage sync
 ├── supabase/migrations/         # Optional Supabase schema migration
 ├── Dockerfile                   # Standalone Next.js production image
 └── docker-compose.yml           # One-command container orchestration

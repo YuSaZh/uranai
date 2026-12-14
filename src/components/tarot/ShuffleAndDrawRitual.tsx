@@ -14,8 +14,10 @@ import {
   Zap,
 } from "lucide-react";
 import type { DeckId, DrawnCard, ThemeId } from "@/types/tarot";
+import { useUranai } from "@/context/UranaiProvider";
 import { TAROT_CARDS } from "@/data/tarot-cards";
 import { getThemeById } from "@/data/themes";
+import { tr } from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import { CardBackArtwork } from "./CardBackArtwork";
 
@@ -85,6 +87,7 @@ export function ShuffleAndDrawRitual({
   onComplete,
   onBack,
 }: ShuffleAndDrawRitualProps) {
+  const { locale } = useUranai();
   const theme = getThemeById(themeId);
   const accentColor = theme.cssVars["--accent"] ?? "#d4af37";
   const cardEdgeColor = theme.cardEdgeColor ?? "#c9a24b";
@@ -542,7 +545,12 @@ export function ShuffleAndDrawRitual({
 
   const activeSlotLabel =
     slotLabels[drawnCards.length] ??
-    `第 ${Math.min(drawnCards.length + 1, requiredCount)} 张`;
+    tr(
+      locale,
+      `第 ${Math.min(drawnCards.length + 1, requiredCount)} 张`,
+      `Card ${Math.min(drawnCards.length + 1, requiredCount)}`,
+      `${Math.min(drawnCards.length + 1, requiredCount)}枚目`
+    );
   const isCompactSlots = requiredCount > 5;
   const sliderPercent =
     remainingCount > 1 ? (scrollPos / (remainingCount - 1)) * 100 : 50;
@@ -555,7 +563,7 @@ export function ShuffleAndDrawRitual({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition hover:opacity-90 active:scale-95"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition hover:opacity-90 active:scale-95"
             style={{
               borderColor: "var(--border-subtle, rgba(255,255,255,0.14))",
               backgroundColor: "var(--bg-glass, rgba(12,15,28,0.62))",
@@ -563,27 +571,35 @@ export function ShuffleAndDrawRitual({
             }}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            返回
+            {tr(locale, "返回", "Back", "戻る")}
           </button>
         ) : (
-          <div className="w-14" />
+          <div className="min-w-14 shrink-0" />
         )}
 
-        <div className="flex flex-col items-center text-center">
+        <div className="flex min-w-0 flex-col items-center text-center">
           <span
-            className="inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-medium tracking-[0.14em]"
+            className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-3 py-0.5 text-[11px] font-medium tracking-[0.08em]"
             style={{
               borderColor: "var(--border-accent, rgba(212,175,55,0.36))",
               backgroundColor: "var(--bg-glass, rgba(12,15,28,0.68))",
               color: "var(--accent-strong, #f3d98a)",
             }}
           >
-            <Sparkles className="h-3 w-3" />
-            {spreadName} · {requiredCount} 张牌阵
+            <Sparkles className="h-3 w-3 shrink-0" />
+            <span className="truncate">
+              {spreadName} ·{" "}
+              {tr(
+                locale,
+                `${requiredCount} 张牌阵`,
+                `${requiredCount}-Card Spread`,
+                `${requiredCount}枚引き`
+              )}
+            </span>
           </span>
         </div>
 
-        <div className="w-14 text-right">
+        <div className="min-w-14 shrink-0 text-right">
           {stage === "draw" ? (
             <button
               type="button"
@@ -592,10 +608,10 @@ export function ShuffleAndDrawRitual({
                 setStage("shuffle");
               }}
               disabled={drawnCards.length > 0 || isQuickDrawing}
-              className="text-[11px] tracking-wider opacity-75 transition hover:opacity-100 disabled:pointer-events-none disabled:opacity-30"
+              className="whitespace-nowrap text-[11px] tracking-wide opacity-75 transition hover:opacity-100 disabled:pointer-events-none disabled:opacity-30"
               style={{ color: "var(--text-secondary, #cbbca0)" }}
             >
-              重洗
+              {tr(locale, "重洗", "Reshuffle", "やり直す")}
             </button>
           ) : null}
         </div>
@@ -613,30 +629,41 @@ export function ShuffleAndDrawRitual({
             className="flex w-full flex-col items-center py-2 sm:py-4"
           >
             <p
-              className="mb-1 text-center font-serif text-base font-medium tracking-wider sm:text-lg"
+              className="mb-1 text-center font-serif text-base font-medium tracking-wide sm:text-lg"
               style={{ color: "var(--text-primary, #f5ead2)" }}
             >
-              静心默念你的问题，轻触牌堆洗牌调频
+              {tr(
+                locale,
+                "静心默念你的问题，轻触牌堆洗牌调频",
+                "Hold your question in mind and tap the deck to shuffle",
+                "問いを心に思い浮かべ、デッキに触れてシャッフルしてください"
+              )}
             </p>
             <p
-              className="mb-6 flex flex-wrap items-center justify-center gap-2 text-center text-xs tracking-[0.12em] opacity-80"
+              className="mb-6 flex flex-wrap items-center justify-center gap-2 text-center text-xs tracking-[0.06em] opacity-80"
               style={{ color: "var(--text-secondary, #cbbca0)" }}
             >
               <span>
-                {poolLabel ? `${poolLabel} · ` : ""}共 {baseIndices.length} 张牌参与洗牌 · 已调频 {shuffleCount} 次
+                {poolLabel ? `${poolLabel} · ` : ""}
+                {tr(
+                  locale,
+                  `共 ${baseIndices.length} 张牌参与洗牌 · 已调频 ${shuffleCount} 次`,
+                  `${baseIndices.length} cards in pool · Shuffled ${shuffleCount}×`,
+                  `全${baseIndices.length}枚使用 · シャッフル ${shuffleCount}回`
+                )}
               </span>
               {onOpenPoolModal ? (
                 <button
                   type="button"
                   onClick={onOpenPoolModal}
-                  className="rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-normal transition hover:brightness-110"
+                  className="whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-normal transition hover:brightness-110"
                   style={{
                     borderColor: "var(--border-accent, rgba(212,175,55,0.4))",
                     backgroundColor: "var(--accent-soft, rgba(212,175,55,0.16))",
                     color: "var(--accent-strong, #f0d27a)",
                   }}
                 >
-                  修改规则
+                  {tr(locale, "修改规则", "Edit Pool", "ルール変更")}
                 </button>
               ) : null}
             </p>
@@ -645,7 +672,12 @@ export function ShuffleAndDrawRitual({
             <div
               role="button"
               tabIndex={0}
-              aria-label="轻触牌堆执行洗牌"
+              aria-label={tr(
+                locale,
+                "轻触牌堆执行洗牌",
+                "Tap the deck to shuffle",
+                "デッキをタップしてシャッフル"
+              )}
               onClick={() => runShuffle(true)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -752,14 +784,19 @@ export function ShuffleAndDrawRitual({
 
               {/* Subtle floating tap affordance */}
               <span
-                className="pointer-events-none absolute -bottom-1 rounded-full border px-2.5 py-0.5 text-[10px] tracking-[0.16em] opacity-75 backdrop-blur-sm transition group-hover:opacity-100"
+                className="pointer-events-none absolute -bottom-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] tracking-[0.1em] opacity-75 backdrop-blur-sm transition group-hover:opacity-100"
                 style={{
                   borderColor: "var(--border-subtle, rgba(255,255,255,0.16))",
                   backgroundColor: "var(--bg-glass, rgba(9,11,20,0.65))",
                   color: "var(--text-secondary, #cbbca0)",
                 }}
               >
-                轻触牌堆可再次洗牌
+                {tr(
+                  locale,
+                  "轻触牌堆可再次洗牌",
+                  "Tap deck to shuffle again",
+                  "タップでもう一度シャッフル"
+                )}
               </span>
             </div>
 
@@ -770,30 +807,30 @@ export function ShuffleAndDrawRitual({
                   type="button"
                   disabled={deckMotion !== "idle"}
                   onClick={() => runShuffle(true)}
-                  className="flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium tracking-wider transition active:scale-[0.98] disabled:opacity-55"
+                  className="flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl border px-4 py-3 text-sm font-medium tracking-wide transition active:scale-[0.98] disabled:opacity-55"
                   style={{
                     borderColor: "var(--border-accent, rgba(212,175,55,0.35))",
                     backgroundColor: "var(--bg-glass, rgba(14,18,32,0.72))",
                     color: "var(--text-primary, #f5ead2)",
                   }}
                 >
-                  <Shuffle className="h-4 w-4" style={{ color: accentColor }} />
-                  洗牌
+                  <Shuffle className="h-4 w-4 shrink-0" style={{ color: accentColor }} />
+                  {tr(locale, "洗牌", "Shuffle", "シャッフル")}
                 </button>
 
                 <button
                   type="button"
                   disabled={deckMotion !== "idle"}
                   onClick={runCutDeck}
-                  className="flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium tracking-wider transition active:scale-[0.98] disabled:opacity-55"
+                  className="flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl border px-4 py-3 text-sm font-medium tracking-wide transition active:scale-[0.98] disabled:opacity-55"
                   style={{
                     borderColor: "var(--border-accent, rgba(212,175,55,0.35))",
                     backgroundColor: "var(--bg-glass, rgba(14,18,32,0.72))",
                     color: "var(--text-primary, #f5ead2)",
                   }}
                 >
-                  <Scissors className="h-4 w-4" style={{ color: accentColor }} />
-                  切牌
+                  <Scissors className="h-4 w-4 shrink-0" style={{ color: accentColor }} />
+                  {tr(locale, "切牌", "Cut Deck", "カット")}
                 </button>
               </div>
 
@@ -801,14 +838,14 @@ export function ShuffleAndDrawRitual({
                 type="button"
                 disabled={deckMotion !== "idle"}
                 onClick={handleEnterDrawStage}
-                className="relative flex items-center justify-center gap-2 overflow-hidden rounded-2xl px-6 py-3.5 text-sm font-semibold tracking-[0.16em] text-[#141008] shadow-[0_8px_28px_rgba(212,175,55,0.38)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
+                className="relative flex items-center justify-center gap-2 overflow-hidden rounded-2xl px-6 py-3.5 text-sm font-semibold tracking-[0.1em] text-[#141008] shadow-[0_8px_28px_rgba(212,175,55,0.38)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
                 style={{
                   background:
                     "linear-gradient(135deg, #f8e4a0 0%, #d9b44a 48%, #c2952e 100%)",
                 }}
               >
-                <Wand2 className="h-4 w-4" />
-                展开扇面抽牌
+                <Wand2 className="h-4 w-4 shrink-0" />
+                {tr(locale, "展开扇面抽牌", "Spread the Fan & Draw", "扇状に広げて引く")}
               </button>
             </div>
           </motion.section>
@@ -832,18 +869,33 @@ export function ShuffleAndDrawRitual({
             >
               <div className="mb-2.5 flex items-center justify-between gap-2 text-xs">
                 <span
-                  className="font-medium tracking-wider"
+                  className="shrink-0 whitespace-nowrap font-medium tracking-wide"
                   style={{ color: "var(--accent-strong, #f3d98a)" }}
                 >
-                  已抽 {drawnCards.length} / {requiredCount} 张
+                  {tr(
+                    locale,
+                    `已抽 ${drawnCards.length} / ${requiredCount} 张`,
+                    `Drawn ${drawnCards.length} / ${requiredCount}`,
+                    `${drawnCards.length} / ${requiredCount}枚 選択済み`
+                  )}
                 </span>
                 <span
                   className="truncate text-[11px] tracking-wide opacity-80"
                   style={{ color: "var(--text-secondary, #cbbca0)" }}
                 >
                   {drawnCards.length < requiredCount
-                    ? `下一牌位：${activeSlotLabel}`
-                    : "全部牌位已落定"}
+                    ? tr(
+                        locale,
+                        `下一牌位：${activeSlotLabel}`,
+                        `Next: ${activeSlotLabel}`,
+                        `次：${activeSlotLabel}`
+                      )
+                    : tr(
+                        locale,
+                        "全部牌位已落定",
+                        "All positions drawn",
+                        "すべてのカードが揃いました"
+                      )}
                 </span>
               </div>
 
@@ -858,7 +910,14 @@ export function ShuffleAndDrawRitual({
                 {Array.from({ length: requiredCount }, (_, slotIdx) => {
                   const filled = slotIdx < drawnCards.length;
                   const isNext = slotIdx === drawnCards.length;
-                  const label = slotLabels[slotIdx] ?? `牌位 ${slotIdx + 1}`;
+                  const label =
+                    slotLabels[slotIdx] ??
+                    tr(
+                      locale,
+                      `牌位 ${slotIdx + 1}`,
+                      `Slot ${slotIdx + 1}`,
+                      `位置 ${slotIdx + 1}`
+                    );
 
                   return (
                     <div
@@ -956,7 +1015,12 @@ export function ShuffleAndDrawRitual({
                       }}
                     >
                       <Sparkles className="h-4 w-4 animate-pulse text-[#f3d98a]" />
-                      牌阵已成 · 正在为您铺展牌面
+                      {tr(
+                        locale,
+                        "牌阵已成 · 正在为您铺展牌面",
+                        "Spread complete · Laying out your cards",
+                        "展開完了 · カードを並べています"
+                      )}
                     </div>
                   </motion.div>
                 ) : null}
@@ -1029,8 +1093,18 @@ export function ShuffleAndDrawRitual({
                         tabIndex={isFocused ? 0 : -1}
                         aria-label={
                           isFocused
-                            ? `抽取第 ${deckPos + 1} 张牌`
-                            : `选择第 ${deckPos + 1} 张牌`
+                            ? tr(
+                                locale,
+                                `抽取第 ${deckPos + 1} 张牌`,
+                                `Draw card #${deckPos + 1}`,
+                                `${deckPos + 1}枚目のカードを引く`
+                              )
+                            : tr(
+                                locale,
+                                `选择第 ${deckPos + 1} 张牌`,
+                                `Focus card #${deckPos + 1}`,
+                                `${deckPos + 1}枚目のカードを選択`
+                              )
                         }
                         onClick={() => {
                           if (dragStateRef.current.movedPx >= 10) return;
@@ -1086,9 +1160,16 @@ export function ShuffleAndDrawRitual({
 
                 {/* Focused swipe-up / tap micro hint */}
                 {!isCompleting && remainingCount > 0 ? (
-                  <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-black/45 px-2.5 py-0.5 text-[10px] tracking-[0.14em] text-[#f3e7cb]/85 backdrop-blur-md">
-                    <ArrowUp className="h-3 w-3 text-[#f3d98a]" />
-                    左右滑选 · 轻点或上滑抽牌
+                  <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-40 flex max-w-[92%] -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-black/45 px-2.5 py-0.5 text-[10px] tracking-[0.06em] text-[#f3e7cb]/85 backdrop-blur-md">
+                    <ArrowUp className="h-3 w-3 shrink-0 text-[#f3d98a]" />
+                    <span className="truncate">
+                      {tr(
+                        locale,
+                        "左右滑选 · 轻点或上滑抽牌",
+                        "Slide to browse · Tap or swipe up to draw",
+                        "左右にスワイプ · タップまたは上スワイプで引く"
+                      )}
+                    </span>
                   </div>
                 ) : null}
               </div>
@@ -1098,7 +1179,7 @@ export function ShuffleAndDrawRitual({
             <div className="mt-2 flex w-full max-w-md items-center gap-2.5 px-2">
               <button
                 type="button"
-                aria-label="向左切换一张"
+                aria-label={tr(locale, "向左切换一张", "Previous card", "前のカードへ")}
                 disabled={focusedIndex <= 0 || isQuickDrawing || isCompleting}
                 onClick={() => animateScrollTo(focusedIndex - 1)}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition active:scale-90 disabled:opacity-35"
@@ -1143,7 +1224,12 @@ export function ShuffleAndDrawRitual({
                   {/* Accessible Native Range Input */}
                   <input
                     type="range"
-                    aria-label="滑动浏览剩余塔罗牌阵"
+                    aria-label={tr(
+                      locale,
+                      "滑动浏览剩余塔罗牌阵",
+                      "Slide to browse remaining tarot cards",
+                      "スライダーで残りのカードを移動"
+                    )}
                     min={0}
                     max={Math.max(0, remainingCount - 1)}
                     step={0.05}
@@ -1160,16 +1246,21 @@ export function ShuffleAndDrawRitual({
                   />
                 </div>
                 <span
-                  className="text-[10px] tracking-[0.16em] opacity-75"
+                  className="text-[10px] tracking-[0.12em] opacity-75"
                   style={{ color: "var(--text-secondary, #cbbca0)" }}
                 >
-                  第 {Math.min(focusedIndex + 1, remainingCount)} / {remainingCount} 张待选
+                  {tr(
+                    locale,
+                    `第 ${Math.min(focusedIndex + 1, remainingCount)} / ${remainingCount} 张待选`,
+                    `Card ${Math.min(focusedIndex + 1, remainingCount)} of ${remainingCount}`,
+                    `${Math.min(focusedIndex + 1, remainingCount)} / ${remainingCount}枚目`
+                  )}
                 </span>
               </div>
 
               <button
                 type="button"
-                aria-label="向右切换一张"
+                aria-label={tr(locale, "向右切换一张", "Next card", "次のカードへ")}
                 disabled={
                   focusedIndex >= remainingCount - 1 || isQuickDrawing || isCompleting
                 }
@@ -1191,14 +1282,14 @@ export function ShuffleAndDrawRitual({
                 type="button"
                 disabled={isQuickDrawing || isCompleting || remainingCount === 0}
                 onClick={() => drawCardAtIndex(focusedIndex)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold tracking-[0.14em] text-[#141008] shadow-[0_6px_24px_rgba(212,175,55,0.34)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl px-4 py-3 text-sm font-semibold tracking-[0.08em] text-[#141008] shadow-[0_6px_24px_rgba(212,175,55,0.34)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
                 style={{
                   background:
                     "linear-gradient(135deg, #f8e4a0 0%, #d9b44a 48%, #c2952e 100%)",
                 }}
               >
-                <Sparkles className="h-4 w-4" />
-                抽取此牌
+                <Sparkles className="h-4 w-4 shrink-0" />
+                {tr(locale, "抽取此牌", "Draw This Card", "このカードを引く")}
               </button>
 
               {requiredCount - drawnCards.length > 1 ? (
@@ -1206,15 +1297,15 @@ export function ShuffleAndDrawRitual({
                   type="button"
                   disabled={isQuickDrawing || isCompleting}
                   onClick={handleQuickDrawRemaining}
-                  className="flex shrink-0 items-center justify-center gap-1.5 rounded-2xl border px-3.5 py-3 text-xs font-medium tracking-wider transition active:scale-[0.98] disabled:opacity-45 sm:px-4"
+                  className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border px-3.5 py-3 text-xs font-medium tracking-wide transition active:scale-[0.98] disabled:opacity-45 sm:px-4"
                   style={{
                     borderColor: "var(--border-accent, rgba(212,175,55,0.38))",
                     backgroundColor: "var(--bg-glass, rgba(12,15,28,0.72))",
                     color: "var(--accent-strong, #f3d98a)",
                   }}
                 >
-                  <Zap className="h-3.5 w-3.5" />
-                  随缘快抽剩余
+                  <Zap className="h-3.5 w-3.5 shrink-0" />
+                  {tr(locale, "随缘快抽剩余", "Quick Draw Rest", "残りを一括で引く")}
                 </button>
               ) : null}
             </div>

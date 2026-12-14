@@ -20,11 +20,13 @@
   <img src="https://img.shields.io/badge/TypeScript-5-09090f?style=flat-square&logo=typescript&logoColor=a78bfa&labelColor=181628" alt="TypeScript 5" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-09090f?style=flat-square&logo=tailwindcss&logoColor=38bdf8&labelColor=181628" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Decks-78×2_HD-d4af37?style=flat-square&labelColor=181628" alt="78x2 HD Decks" />
+  <img src="https://img.shields.io/badge/i18n-ZH_·_EN_·_JA-e0a4ff?style=flat-square&labelColor=181628" alt="三语支持 ZH / EN / JA" />
   <img src="https://img.shields.io/badge/Docker-Standalone-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=181628" alt="Docker Ready" />
   <img src="https://img.shields.io/badge/PWA-Mobile_First-3db88c?style=flat-square&labelColor=181628" alt="PWA Ready" />
 </p>
 
 <p>
+  <a href="#-交互动画演示">交互动画</a> &nbsp;·&nbsp;
   <a href="#-界面实景预览">界面预览</a> &nbsp;·&nbsp;
   <a href="#-核心功能亮点">核心功能</a> &nbsp;·&nbsp;
   <a href="#-双全套-78-张高清卡组">双卡组鉴赏</a> &nbsp;·&nbsp;
@@ -40,6 +42,39 @@
 ## ✨ 项目简介
 
 **Uranai（星穹塔罗）** 致力于在浏览器中还原真实塔罗占卜的触感、光影与仪式感。无论是清晨抽取一张每日神谕、在 iPad 与桌面端展开全副 78 张牌的拟真绒布牌桌、或是手持实体塔罗牌借助辅助模式进行极速牌义速查与 AI 综合推演，Uranai 都能以丝滑的移动端体验与细腻的材质光影陪伴每一次向内探索。
+
+---
+
+## 🎬 交互动画演示
+
+<div align="center">
+  <img src="./docs/images/demo-table-shuffle.gif" alt="桌面洗牌模式动画演示：交错洗牌、78 张桌布揉洗、丝带摊牌与牌阵翻牌" width="100%" />
+  <br />
+  <strong>桌面洗牌模式（<code>/table</code>）</strong>
+  <br />
+  <sub>交错洗牌 · 全副 78 张桌布物理揉洗 · 聚拢整牌 · 弧形丝带摊牌抽牌 · 牌阵落位与一键全翻</sub>
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/images/demo-daily-draw.gif" alt="每日抽卡动画演示：悬浮追光、3D 翻牌与今日启示" width="100%" />
+      <br />
+      <strong>每日神谕抽卡（<code>/</code>）</strong>
+      <br />
+      <sub>悬浮 3D 追光感应 · 轻触翻牌显化 · 实时鎏金高光与今日能量启示</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/images/demo-card-inspector.gif" alt="卡牌 360° 检视动画演示：自由旋转、镀金立体切边与多维牌义" width="100%" />
+      <br />
+      <strong>360° 卡牌检视赏析</strong>
+      <br />
+      <sub>360° 自由拖拽把玩正背 · 350gsm 鎏金立体切边 · 情感 / 事业 / 财富多维切换</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -115,6 +150,10 @@
 ### 5. 鉴赏馆与多端历史同步
 - **78 张卡面鉴赏馆（`/gallery`）**：支持关键词搜索、按大阿卡纳 / 四花色筛选、双卡组一键切换与全屏 360° 把玩，针对 iOS Safari 全面采用轻量化 WebP 缩略图与容错回退。
 - **历史记录与云端同步（`/history`）**：每次占卜自动归档，支持自定义复盘笔记与 JSON 导入/导出；未配置数据库时开箱即用本地存储，配置 Supabase 后自动开启账号登录与多端云端同步。
+
+### 6. 三语界面（简体中文 / English / 日本語）
+- **浏览器自动识别与一键切换**：首次访问自动根据浏览器语言匹配**简体中文 / English / 日本語**，并可在顶栏、虚拟桌面与设置页一键即时切换，语言偏好自动持久化。
+- **全套 78 张三语牌典与三语 AI 解牌**：内置完整的中 / 英 / 日三语 78 张正逆位五维牌义词典、牌阵与主题元数据，以及按当前界面语言自动生成的流式 AI 深度解读。
 
 ---
 
@@ -223,7 +262,7 @@ docker compose up -d --build
 
 ```text
 uranai/
-├── docs/images/                 # README 展示图与界面截图
+├── docs/images/                 # README 展示图、多语言交互动画与界面截图
 ├── public/
 │   ├── decks/
 │   │   ├── mucha-hamster/       # 穆夏仓鼠塔罗 78 张原画、专属牌背与 WebP 缩略图
@@ -237,8 +276,14 @@ uranai/
 │   │   ├── settings/            # 桌布材质工坊控制面板
 │   │   ├── table/               # 全屏虚拟桌面画布、牌桌抽屉与悬浮牌义卡
 │   │   └── tarot/               # 3D 物理卡牌、360° 赏析窗、桌布舞台与牌池规则弹窗
-│   ├── data/                    # 78 张牌完整词典、6 套牌阵、双卡组与 5 套主题定义
-│   └── lib/                     # 陀螺仪总线、桌布程序化纹理、牌池引擎、音效与存储同步
+│   ├── data/
+│   │   ├── tarot-cards.ts       # 78 张塔罗完整中文牌典
+│   │   ├── tarot-cards-en.ts    # 78 张塔罗完整英文牌典
+│   │   ├── tarot-cards-ja.ts    # 78 张塔罗完整日文牌典
+│   │   └── ...                  # 6 套牌阵、双卡组、5 套主题与多语言元数据
+│   └── lib/
+│       ├── i18n/                # 三语国际化引擎、浏览器语言自动识别与本地化映射
+│       └── ...                  # 陀螺仪总线、桌布程序化纹理、牌池引擎、音效与存储同步
 ├── supabase/migrations/         # 可选 Supabase 数据库初始化脚本
 ├── Dockerfile                   # Next.js Standalone 生产构建镜像
 └── docker-compose.yml           # 一键容器编排配置

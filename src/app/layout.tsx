@@ -6,11 +6,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Uranai · 星穹塔罗占卜殿",
+    default: "Uranai · Celestial Tarot Sanctuary",
     template: "%s · Uranai",
   },
   description:
-    "移动端优先的沉浸式塔罗占卜 Web App — 78 张典藏卡面鉴赏、每日神谕一牌、多维度牌阵抽牌与 AI 深度推理解读。",
+    "Mobile-first immersive Tarot divination Web App (中文 / English / 日本語) — 78 collector-grade cards, daily oracle, interactive virtual tabletop, physical deck assist, and AI readings.",
   applicationName: "Uranai",
   manifest: "/manifest.json",
   appleWebApp: {

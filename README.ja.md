@@ -20,11 +20,13 @@
   <img src="https://img.shields.io/badge/TypeScript-5-09090f?style=flat-square&logo=typescript&logoColor=a78bfa&labelColor=181628" alt="TypeScript 5" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-09090f?style=flat-square&logo=tailwindcss&logoColor=38bdf8&labelColor=181628" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Decks-78×2_HD-d4af37?style=flat-square&labelColor=181628" alt="78x2 HD Decks" />
+  <img src="https://img.shields.io/badge/i18n-ZH_·_EN_·_JA-e0a4ff?style=flat-square&labelColor=181628" alt="3言語対応 ZH / EN / JA" />
   <img src="https://img.shields.io/badge/Docker-Standalone-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=181628" alt="Docker Ready" />
   <img src="https://img.shields.io/badge/PWA-Mobile_First-3db88c?style=flat-square&labelColor=181628" alt="PWA Ready" />
 </p>
 
 <p>
+  <a href="#-インタラクティブデモ">動作デモ</a> &nbsp;·&nbsp;
   <a href="#-画面プレビュー">画面プレビュー</a> &nbsp;·&nbsp;
   <a href="#-主な機能">主な機能</a> &nbsp;·&nbsp;
   <a href="#-フル-78-枚--2-種類の高解像度デッキ">2 種類のデッキ</a> &nbsp;·&nbsp;
@@ -40,6 +42,39 @@
 ## ✨ 概要
 
 **Uranai（星穹タロット）** は、実物のタロットカードが持つ重み・光の反射・静かな儀式性をブラウザ上で再現する Web アプリケーションです。月相とともに今日の 1 枚を引くデイリーリーディングから、iPad やデスクトップで 78 枚すべてを広げられるバーチャル・テーブルトップ、さらには**手元の実物タロットカード**を使った占いを高速検索・軽量スプレッド図・AI 総合リーディングで支える「実物カード補助モード」まで、あらゆる占いスタイルに寄り添います。
+
+---
+
+## 🎬 インタラクティブ・デモ
+
+<div align="center">
+  <img src="./docs/images/demo-table-shuffle-ja.gif" alt="テーブルトップ・シャッフルデモ：リフル、全 78 枚ウォッシュ、リボンスプレッドと一括反転" width="100%" />
+  <br />
+  <strong>テーブルトップ・シャッフルモード（<code>/table</code>）</strong>
+  <br />
+  <sub>リフルシャッフル · 全 78 枚クロス上ウォッシュ · 渦状回収 · カーブ・リボンスプレッド展開＆スプレッド一括オープン</sub>
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/images/demo-daily-draw-ja.gif" alt="デイリードロー動作デモ：スペキュラ光沢、3D フリップと今日のメッセージ" width="100%" />
+      <br />
+      <strong>今日の 1 枚ドロー（<code>/</code>）</strong>
+      <br />
+      <sub>浮遊 3D 光沢インタラクション · タップ反転演出 · リアルタイム箔押しハイライト＆今日の啓示</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/images/demo-card-inspector-ja.gif" alt="360° カード鑑賞デモ：自由回転、350gsm 金縁エッジと領域別解説切替" width="100%" />
+      <br />
+      <strong>360° カード鑑賞ビューアー</strong>
+      <br />
+      <sub>表裏 360° フリーオービット回転 · 350gsm 金縁エッジ表現 · 恋愛／仕事／金運タブ切替</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -115,6 +150,10 @@
 ### 5. アルカナ図鑑 & マルチデバイス履歴同期
 - **78 枚アルカナ図鑑（`/gallery`）**：検索・大アルカナ／4 スート絞り込み・デッキ即時切替・360° 鑑賞に対応。iOS Safari でも軽快に表示される WebP サムネイルと多段フォールバックを実装しています。
 - **占い履歴とクラウド同期（`/history`）**：リーディング結果と振り返りメモを自動保存し、JSON インポート／エクスポートに対応。DB なしでもブラウザのローカルストレージで即座に動作し、Supabase を設定すればアカウント認証・クラウド同期が自動で有効になります。
+
+### 6. 3 言語対応（中文 / English / 日本語）
+- **ブラウザ言語自動判定＆ワンタップ切替**：初回アクセス時にブラウザの言語設定を自動認識して表示。ヘッダー・バーチャルテーブルトップ・設定画面のコンパクトな言語スイッチャーから、いつでも即座に**日本語 / English / 简体中文**を切り替えられます。
+- **全 78 枚日本語タロット辞典＆日本語 AI リーディング**：全 78 枚の正位置・逆位置 5 領域フル解説を日本語・英語・中国語で完全収録。スプレッド・デッキ・テーマ名称からストリーミング AI 解釈まで、選択中の言語に完全ローカライズされます。
 
 ---
 
@@ -223,7 +262,7 @@ docker compose up -d --build
 
 ```text
 uranai/
-├── docs/images/                 # README 用バナー・画面スクリーンショット
+├── docs/images/                 # README 用バナー・多言語デモアニメーション・画面スクリーンショット
 ├── public/
 │   ├── decks/
 │   │   ├── mucha-hamster/       # ミュシャ・ハムスタータロット 78 枚原画・裏面・WebP サムネイル
@@ -237,8 +276,14 @@ uranai/
 │   │   ├── settings/            # クロス質感スタジオ設定 UI
 │   │   ├── table/               # バーチャル・テーブルトップキャンバス、ドロワー、ポップアップ解説
 │   │   └── tarot/               # 3D 物理カード、360° ビューアー、クロス舞台、デッキプール設定
-│   ├── data/                    # 78 枚辞典データ、6 スプレッド、2 デッキ、5 テーマ定義
-│   └── lib/                     # ジャイロエンジン、クロス生成、デッキプール、サウンド、ストレージ同期
+│   ├── data/
+│   │   ├── tarot-cards.ts       # 全 78 枚タロット中国語辞典データ
+│   │   ├── tarot-cards-en.ts    # 全 78 枚タロット英語辞典データ
+│   │   ├── tarot-cards-ja.ts    # 全 78 枚タロット日本語辞典データ
+│   │   └── ...                  # 6 スプレッド、2 デッキ、5 テーマ・多言語メタデータ
+│   └── lib/
+│       ├── i18n/                # 3 言語 i18n エンジン、ブラウザ言語自動判定＆ローカライズヘルパー
+│       └── ...                  # ジャイロエンジン、クロス生成、デッキプール、サウンド、ストレージ同期
 ├── supabase/migrations/         # オプション Supabase テーブル定義
 ├── Dockerfile                   # Next.js Standalone 本番用 Dockerfile
 └── docker-compose.yml           # Docker Compose 設定

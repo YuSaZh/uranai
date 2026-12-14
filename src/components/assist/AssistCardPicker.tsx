@@ -14,8 +14,17 @@ import {
   X,
 } from "lucide-react";
 import type { DeckDefinition, SuitType, TarotCard } from "@/types/tarot";
+import { useUranai } from "@/context/UranaiProvider";
 import { TAROT_CARDS } from "@/data/tarot-cards";
 import { getCardImagePath, getCardThumbPath } from "@/data/decks";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  localizeSuitShort,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import type {
   AssistRankFilter,
@@ -42,78 +51,143 @@ type MajorRangeId = "0-7" | "8-14" | "15-21";
 
 interface CardSearchIndex {
   card: TarotCard;
+  localizedCard: TarotCard;
   nameZhLower: string;
   nameEnLower: string;
   nameEnCore: string;
+  nameJaLower: string;
+  localizedNameLower: string;
   romanLower: string;
-  elementLower: string;
+  rawElement: string;
   exactTokens: Set<string>;
   prefixTargets: string[];
   searchableCorpus: string;
 }
 
-const SUIT_FILTER_ITEMS: Array<{
+const SUIT_SYMBOLS: Record<SuitType, string> = {
+  major: "✦",
+  wands: "🜂",
+  cups: "🜄",
+  swords: "🜁",
+  pentacles: "🜃",
+};
+
+function getSuitFilterItems(locale: Locale): Array<{
   id: AssistSuitFilter;
   label: string;
   symbol?: string;
-}> = [
-  { id: "all", label: "全部" },
-  { id: "major", label: "大阿卡纳", symbol: "✦" },
-  { id: "wands", label: "权杖(火)", symbol: "🜂" },
-  { id: "cups", label: "圣杯(水)", symbol: "🜄" },
-  { id: "swords", label: "宝剑(风)", symbol: "🜁" },
-  { id: "pentacles", label: "星币(土)", symbol: "🜃" },
-];
+}> {
+  return [
+    { id: "all", label: tr(locale, "全部", "All", "すべて") },
+    {
+      id: "major",
+      label: tr(locale, "大阿卡纳", "Major", "大アルカナ"),
+      symbol: "✦",
+    },
+    {
+      id: "wands",
+      label: tr(locale, "权杖(火)", "Wands (Fire)", "ワンド(火)"),
+      symbol: "🜂",
+    },
+    {
+      id: "cups",
+      label: tr(locale, "圣杯(水)", "Cups (Water)", "カップ(水)"),
+      symbol: "🜄",
+    },
+    {
+      id: "swords",
+      label: tr(locale, "宝剑(风)", "Swords (Air)", "ソード(風)"),
+      symbol: "🜁",
+    },
+    {
+      id: "pentacles",
+      label: tr(locale, "星币(土)", "Pentacles (Earth)", "ペンタクル(地)"),
+      symbol: "🜃",
+    },
+  ];
+}
 
-const SUIT_META: Record<
-  SuitType,
-  { shortZh: string; symbol: string; elementZh: string }
-> = {
-  major: { shortZh: "大牌", symbol: "✦", elementZh: "大阿卡纳" },
-  wands: { shortZh: "权杖", symbol: "🜂", elementZh: "火" },
-  cups: { shortZh: "圣杯", symbol: "🜄", elementZh: "水" },
-  swords: { shortZh: "宝剑", symbol: "🜁", elementZh: "风" },
-  pentacles: { shortZh: "星币", symbol: "🜃", elementZh: "土" },
-};
-
-const MINOR_RANK_CHIPS: Array<{
+function getMinorRankChips(locale: Locale): Array<{
   number: number;
   shortLabel: string;
   fullLabel: string;
   isCourt: boolean;
-}> = [
-  { number: 1, shortLabel: "A", fullLabel: "王牌", isCourt: false },
-  { number: 2, shortLabel: "2", fullLabel: "二", isCourt: false },
-  { number: 3, shortLabel: "3", fullLabel: "三", isCourt: false },
-  { number: 4, shortLabel: "4", fullLabel: "四", isCourt: false },
-  { number: 5, shortLabel: "5", fullLabel: "五", isCourt: false },
-  { number: 6, shortLabel: "6", fullLabel: "六", isCourt: false },
-  { number: 7, shortLabel: "7", fullLabel: "七", isCourt: false },
-  { number: 8, shortLabel: "8", fullLabel: "八", isCourt: false },
-  { number: 9, shortLabel: "9", fullLabel: "九", isCourt: false },
-  { number: 10, shortLabel: "10", fullLabel: "十", isCourt: false },
-  { number: 11, shortLabel: "侍", fullLabel: "侍从", isCourt: true },
-  { number: 12, shortLabel: "骑", fullLabel: "骑士", isCourt: true },
-  { number: 13, shortLabel: "后", fullLabel: "王后", isCourt: true },
-  { number: 14, shortLabel: "王", fullLabel: "国王", isCourt: true },
-];
+}> {
+  return [
+    { number: 1, shortLabel: "A", fullLabel: tr(locale, "王牌", "Ace", "エース"), isCourt: false },
+    { number: 2, shortLabel: "2", fullLabel: tr(locale, "二", "Two", "2"), isCourt: false },
+    { number: 3, shortLabel: "3", fullLabel: tr(locale, "三", "Three", "3"), isCourt: false },
+    { number: 4, shortLabel: "4", fullLabel: tr(locale, "四", "Four", "4"), isCourt: false },
+    { number: 5, shortLabel: "5", fullLabel: tr(locale, "五", "Five", "5"), isCourt: false },
+    { number: 6, shortLabel: "6", fullLabel: tr(locale, "六", "Six", "6"), isCourt: false },
+    { number: 7, shortLabel: "7", fullLabel: tr(locale, "七", "Seven", "7"), isCourt: false },
+    { number: 8, shortLabel: "8", fullLabel: tr(locale, "八", "Eight", "8"), isCourt: false },
+    { number: 9, shortLabel: "9", fullLabel: tr(locale, "九", "Nine", "9"), isCourt: false },
+    { number: 10, shortLabel: "10", fullLabel: tr(locale, "十", "Ten", "10"), isCourt: false },
+    {
+      number: 11,
+      shortLabel: tr(locale, "侍", "P", "P"),
+      fullLabel: tr(locale, "侍从", "Page", "ペイジ"),
+      isCourt: true,
+    },
+    {
+      number: 12,
+      shortLabel: tr(locale, "骑", "Kn", "Kn"),
+      fullLabel: tr(locale, "骑士", "Knight", "ナイト"),
+      isCourt: true,
+    },
+    {
+      number: 13,
+      shortLabel: tr(locale, "后", "Q", "Q"),
+      fullLabel: tr(locale, "王后", "Queen", "クイーン"),
+      isCourt: true,
+    },
+    {
+      number: 14,
+      shortLabel: tr(locale, "王", "K", "K"),
+      fullLabel: tr(locale, "国王", "King", "キング"),
+      isCourt: true,
+    },
+  ];
+}
 
-const MAJOR_RANGE_CHIPS: Array<{
+function getMajorRangeChips(locale: Locale): Array<{
   id: MajorRangeId;
   label: string;
   min: number;
   max: number;
-}> = [
-  { id: "0-7", label: "0–VII 初心", min: 0, max: 7 },
-  { id: "8-14", label: "VIII–XIV 历练", min: 8, max: 14 },
-  { id: "15-21", label: "XV–XXI 觉醒", min: 15, max: 21 },
-];
+}> {
+  return [
+    {
+      id: "0-7",
+      label: tr(locale, "0–VII 初心", "0–VII Awakening", "0–VII 旅立ち"),
+      min: 0,
+      max: 7,
+    },
+    {
+      id: "8-14",
+      label: tr(locale, "VIII–XIV 历练", "VIII–XIV Trials", "VIII–XIV 試練"),
+      min: 8,
+      max: 14,
+    },
+    {
+      id: "15-21",
+      label: tr(locale, "XV–XXI 觉醒", "XV–XXI Ascension", "XV–XXI 覚醒"),
+      min: 15,
+      max: 21,
+    },
+  ];
+}
 
-const MINOR_RANK_FILTERS: Array<{ id: AssistRankFilter; label: string }> = [
-  { id: "all", label: "全部" },
-  { id: "pips", label: "数字牌 A–10" },
-  { id: "court", label: "宫廷牌" },
-];
+function getMinorRankFilters(
+  locale: Locale
+): Array<{ id: AssistRankFilter; label: string }> {
+  return [
+    { id: "all", label: tr(locale, "全部", "All", "すべて") },
+    { id: "pips", label: tr(locale, "数字牌 A–10", "Pips A–10", "数札 A–10") },
+    { id: "court", label: tr(locale, "宫廷牌", "Court", "コートカード") },
+  ];
+}
 
 const MAJOR_NUMBER_ALIASES: Record<number, string[]> = {
   0: ["0", "零"],
@@ -141,7 +215,7 @@ const MAJOR_NUMBER_ALIASES: Record<number, string[]> = {
 };
 
 const MINOR_RANK_ALIASES: Record<number, string[]> = {
-  1: ["1", "一", "a", "ace", "王牌", "首牌"],
+  1: ["1", "一", "a", "ace", "王牌", "首牌", "エース"],
   2: ["2", "二", "two"],
   3: ["3", "三", "three"],
   4: ["4", "四", "four"],
@@ -151,30 +225,69 @@ const MINOR_RANK_ALIASES: Record<number, string[]> = {
   8: ["8", "八", "eight"],
   9: ["9", "九", "nine"],
   10: ["10", "十", "ten"],
-  11: ["11", "侍从", "侍", "侍卫", "随从", "page", "p"],
-  12: ["12", "骑士", "骑", "knight", "kn"],
-  13: ["13", "王后", "皇后", "后", "queen", "q"],
-  14: ["14", "国王", "王", "king", "k"],
+  11: ["11", "侍从", "侍", "侍卫", "随从", "page", "p", "ペイジ", "小姓"],
+  12: ["12", "骑士", "骑", "knight", "kn", "ナイト", "騎士"],
+  13: ["13", "王后", "皇后", "后", "queen", "q", "クイーン", "女王"],
+  14: ["14", "国王", "王", "king", "k", "キング"],
 };
 
-const SUIT_ZH_ALIASES: Record<SuitType, string[]> = {
-  major: ["大阿卡纳", "大牌", "major"],
-  wands: ["权杖", "杖", "wands", "wand"],
-  cups: ["圣杯", "杯", "cups", "cup"],
-  swords: ["宝剑", "剑", "swords", "sword"],
-  pentacles: ["星币", "钱币", "金币", "币", "pentacles", "pentacle", "coins", "coin"],
+const SUIT_MULTI_ALIASES: Record<SuitType, string[]> = {
+  major: ["大阿卡纳", "大牌", "major", "大アルカナ"],
+  wands: ["权杖", "杖", "wands", "wand", "ワンド", "棒"],
+  cups: ["圣杯", "杯", "cups", "cup", "カップ", "聖杯"],
+  swords: ["宝剑", "剑", "swords", "sword", "ソード", "剣"],
+  pentacles: [
+    "星币",
+    "钱币",
+    "金币",
+    "币",
+    "pentacles",
+    "pentacle",
+    "coins",
+    "coin",
+    "ペンタクル",
+    "コイン",
+    "金貨",
+  ],
 };
 
-const MAJOR_ZH_ALIASES: Record<string, string[]> = {
-  "00-the-fool": ["愚人", "傻瓜"],
-  "01-the-magician": ["魔术"],
-  "02-the-high-priestess": ["女教皇", "女祭祀"],
-  "03-the-empress": ["女皇"],
-  "05-the-hierophant": ["教宗"],
-  "09-the-hermit": ["隐士"],
-  "10-wheel-of-fortune": ["命运", "轮盘"],
-  "12-the-hanged-man": ["吊人", "悬吊者"],
-  "20-judgement": ["judgment"],
+const MAJOR_EXTRA_ALIASES: Record<string, string[]> = {
+  "00-the-fool": ["愚人", "傻瓜", "愚者", "フール"],
+  "01-the-magician": ["魔术", "魔術師", "マジシャン"],
+  "02-the-high-priestess": ["女教皇", "女祭祀", "女教皇", "ハイプリーステス"],
+  "03-the-empress": ["女皇", "女帝", "エンプレス"],
+  "04-the-emperor": ["皇帝", "エンペラー"],
+  "05-the-hierophant": ["教宗", "法王", "教皇", "ハイエロファント"],
+  "06-the-lovers": ["恋人", "ラヴァーズ"],
+  "07-the-chariot": ["戦車", "チャリオット"],
+  "08-strength": ["力", "ストレングス"],
+  "09-the-hermit": ["隐士", "隠者", "ハーミット"],
+  "10-wheel-of-fortune": ["命运", "轮盘", "運命の輪"],
+  "11-justice": ["正義", "ジャスティス"],
+  "12-the-hanged-man": ["吊人", "悬吊者", "吊るされた男", "ハングドマン"],
+  "13-death": ["死神", "デス"],
+  "14-temperance": ["節制", "テンパランス"],
+  "15-the-devil": ["悪魔", "デビル"],
+  "16-the-tower": ["塔", "タワー"],
+  "17-the-star": ["星", "スター"],
+  "18-the-moon": ["月", "ムーン"],
+  "19-the-sun": ["太陽", "サン"],
+  "20-judgement": ["judgment", "審判", "ジャッジメント"],
+  "21-the-world": ["世界", "ワールド"],
+};
+
+const ELEMENT_CANONICAL_MAP: Record<string, string> = {
+  火: "火",
+  fire: "火",
+  水: "水",
+  water: "水",
+  风: "风",
+  風: "风",
+  air: "风",
+  wind: "风",
+  土: "土",
+  地: "土",
+  earth: "土",
 };
 
 const REVERSED_BADGE_STYLE: React.CSSProperties = {
@@ -204,16 +317,22 @@ function isMinorSuit(suit: AssistSuitFilter): suit is Exclude<SuitType, "major">
   );
 }
 
-function getMinorShortCode(number: number): string {
-  const item = MINOR_RANK_CHIPS.find((chip) => chip.number === number);
+function getMinorShortCode(number: number, locale: Locale): string {
+  const item = getMinorRankChips(locale).find((chip) => chip.number === number);
   return item ? item.shortLabel : String(number);
 }
 
-function buildSearchIndex(cards: TarotCard[]): CardSearchIndex[] {
+function buildSearchIndex(cards: TarotCard[], locale: Locale): CardSearchIndex[] {
   return cards.map((card) => {
+    const localizedCard = localizeCard(card, locale);
+    const jaCard = locale === "ja" ? localizedCard : localizeCard(card, "ja");
+    const enCard = locale === "en" ? localizedCard : localizeCard(card, "en");
+
     const nameZhLower = card.nameZh.toLowerCase();
     const nameEnLower = card.nameEn.toLowerCase();
     const nameEnCore = nameEnLower.replace(/^the\s+/, "");
+    const nameJaLower = jaCard.nameZh.toLowerCase();
+    const localizedNameLower = localizedCard.nameZh.toLowerCase();
     const romanLower = card.romanNumeral?.toLowerCase() ?? "";
     const elementLower = card.element.toLowerCase();
 
@@ -221,21 +340,31 @@ function buildSearchIndex(cards: TarotCard[]): CardSearchIndex[] {
       nameZhLower,
       nameEnLower,
       nameEnCore,
+      nameJaLower,
+      localizedNameLower,
       String(card.number),
       elementLower,
+      enCard.element.toLowerCase(),
+      jaCard.element.toLowerCase(),
     ]);
 
     if (romanLower) {
       exactTokens.add(romanLower);
     }
 
-    const prefixTargets: string[] = [nameZhLower, nameEnLower, nameEnCore];
+    const prefixTargets: string[] = [
+      nameZhLower,
+      nameEnLower,
+      nameEnCore,
+      nameJaLower,
+      localizedNameLower,
+    ];
     if (romanLower) prefixTargets.push(romanLower);
 
     const extraAliases: string[] = [];
 
     if (card.arcana === "major") {
-      const majorAliases = MAJOR_ZH_ALIASES[card.id] ?? [];
+      const majorAliases = MAJOR_EXTRA_ALIASES[card.id] ?? [];
       for (const alias of majorAliases) {
         const lower = alias.toLowerCase();
         exactTokens.add(lower);
@@ -247,7 +376,7 @@ function buildSearchIndex(cards: TarotCard[]): CardSearchIndex[] {
         exactTokens.add(n);
       }
     } else {
-      const suitAliases = SUIT_ZH_ALIASES[card.suit];
+      const suitAliases = SUIT_MULTI_ALIASES[card.suit];
       const rankAliases = MINOR_RANK_ALIASES[card.number] ?? [
         String(card.number),
       ];
@@ -259,9 +388,13 @@ function buildSearchIndex(cards: TarotCard[]): CardSearchIndex[] {
         extraAliases.push(s);
       }
 
-      // Shorthand combinations like 权杖3, 杖3, 权杖a, 圣杯q, 杯后, 宝剑7, 钱币王牌
-      const compactSuitPrefixes = suitAliases.filter((s) => s.length <= 2);
-      const compactRanks = rankAliases.filter((r) => r.length <= 2);
+      // Shorthand combinations like 权杖3, 杖3, 权杖a, 圣杯q, ワンド3, ソード7
+      const compactSuitPrefixes = suitAliases.filter(
+        (s) => s.length <= 2 || /^[ァ-ヶー]+$/.test(s)
+      );
+      const compactRanks = rankAliases.filter(
+        (r) => r.length <= 2 || /^[ァ-ヶー]+$/.test(r)
+      );
       for (const s of compactSuitPrefixes) {
         for (const r of compactRanks) {
           const combo = `${s}${r}`;
@@ -285,25 +418,35 @@ function buildSearchIndex(cards: TarotCard[]): CardSearchIndex[] {
     const searchableCorpus = [
       nameZhLower,
       nameEnLower,
+      nameJaLower,
+      localizedNameLower,
       romanLower,
       elementLower,
+      enCard.element.toLowerCase(),
+      jaCard.element.toLowerCase(),
       card.astrology.toLowerCase(),
-      ...SUIT_ZH_ALIASES[card.suit],
+      localizedCard.astrology.toLowerCase(),
+      ...SUIT_MULTI_ALIASES[card.suit],
       ...extraAliases,
       ...(card.arcana === "minor" ? MINOR_RANK_ALIASES[card.number] ?? [] : []),
       ...card.keywordsUpright.map((kw) => kw.toLowerCase()),
       ...card.keywordsReversed.map((kw) => kw.toLowerCase()),
+      ...localizedCard.keywordsUpright.map((kw) => kw.toLowerCase()),
+      ...localizedCard.keywordsReversed.map((kw) => kw.toLowerCase()),
     ]
       .filter(Boolean)
       .join(" ");
 
     return {
       card,
+      localizedCard,
       nameZhLower,
       nameEnLower,
       nameEnCore,
+      nameJaLower,
+      localizedNameLower,
       romanLower,
-      elementLower,
+      rawElement: card.element,
       exactTokens,
       prefixTargets,
       searchableCorpus,
@@ -311,7 +454,6 @@ function buildSearchIndex(cards: TarotCard[]): CardSearchIndex[] {
   });
 }
 
-const CARD_SEARCH_INDEX: CardSearchIndex[] = buildSearchIndex(TAROT_CARDS);
 const CARD_BY_ID = new Map<string, TarotCard>(
   TAROT_CARDS.map((card) => [card.id, card])
 );
@@ -335,17 +477,13 @@ function scoreCardQuery(entry: CardSearchIndex, rawQuery: string): number {
     return entry.exactTokens.has(compactQ) ? 100 : 0;
   }
 
-  // Pure element single-character query: match card element cleanly without astrology false positives (e.g. 水星)
-  if (
-    compactQ === "火" ||
-    compactQ === "水" ||
-    compactQ === "风" ||
-    compactQ === "土"
-  ) {
-    return entry.elementLower === compactQ ? 100 : 0;
+  // Pure element query (ZH / EN / JA) without astrology false positives (e.g. 水星)
+  const canonicalEl = ELEMENT_CANONICAL_MAP[compactQ];
+  if (canonicalEl) {
+    return entry.rawElement === canonicalEl ? 100 : 0;
   }
 
-  // Exact token match (Chinese name, English name, roman numeral, shorthand like 宝剑7 / 圣杯Q / 愚人)
+  // Exact token match (ZH/EN/JA name, roman numeral, shorthand like 宝剑7 / 圣杯Q / ワンド3)
   if (entry.exactTokens.has(q) || entry.exactTokens.has(compactQ)) {
     return 100;
   }
@@ -365,7 +503,7 @@ function scoreCardQuery(entry: CardSearchIndex, rawQuery: string): number {
     return 82;
   }
 
-  // Multi-token search (e.g. "火 王后", "queen cups", "剑 7", "星币 侍从")
+  // Multi-token search (e.g. "火 王后", "queen cups", "剑 7", "ソード 7")
   const tokens = q.split(/\s+/).filter(Boolean);
   if (tokens.length > 1) {
     const allMatch = tokens.every((token) => {
@@ -385,7 +523,9 @@ function scoreCardQuery(entry: CardSearchIndex, rawQuery: string): number {
   // Direct substring match on names / aliases
   if (
     entry.nameZhLower.includes(compactQ) ||
-    entry.nameEnLower.includes(q)
+    entry.nameEnLower.includes(q) ||
+    entry.nameJaLower.includes(compactQ) ||
+    entry.localizedNameLower.includes(q)
   ) {
     return 60;
   }
@@ -400,12 +540,18 @@ function scoreCardQuery(entry: CardSearchIndex, rawQuery: string): number {
 
 interface CardArtworkThumbProps {
   card: TarotCard;
+  displayName: string;
+  secondaryName: string;
+  locale: Locale;
   deck: DeckDefinition;
   reversed: boolean;
 }
 
 function CardArtworkThumb({
   card,
+  displayName,
+  secondaryName,
+  locale,
   deck,
   reversed,
 }: CardArtworkThumbProps): React.ReactElement {
@@ -421,7 +567,7 @@ function CardArtworkThumb({
 
   const activeSrc =
     stage === "thumb" ? thumbSrc : stage === "full" ? fullSrc : null;
-  const suitInfo = SUIT_META[card.suit];
+  const suitSymbol = SUIT_SYMBOLS[card.suit];
 
   const handleImageError = () => {
     if (stage === "thumb" && fullSrc && fullSrc !== thumbSrc) {
@@ -443,7 +589,7 @@ function CardArtworkThumb({
         <img
           key={activeSrc}
           src={activeSrc}
-          alt={`${card.nameZh} (${card.nameEn})`}
+          alt={displayName}
           loading="lazy"
           decoding="async"
           onError={handleImageError}
@@ -462,18 +608,18 @@ function CardArtworkThumb({
             className="pointer-events-none absolute inset-1.5 rounded-lg border border-[#d4af37]/35"
           />
           <span className="font-display text-[10px] tracking-[0.2em] text-[#e7ca7b]/85">
-            {card.romanNumeral ?? getMinorShortCode(card.number)}
+            {card.romanNumeral ?? getMinorShortCode(card.number, locale)}
           </span>
           <div className="flex flex-col items-center gap-1 px-1">
             <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d4af37]/45 bg-[#d4af37]/10 text-sm text-[#f0d27a]">
-              {suitInfo.symbol}
+              {suitSymbol}
             </span>
             <span className="font-display text-xs font-semibold tracking-wider text-[#f7ebd2]">
-              {card.nameZh}
+              {displayName}
             </span>
           </div>
           <span className="text-[9px] tracking-[0.14em] text-[#d4af37]/75 uppercase line-clamp-1">
-            {card.nameEn}
+            {secondaryName}
           </span>
         </div>
       )}
@@ -485,7 +631,7 @@ function CardArtworkThumb({
       />
       <span className="pointer-events-none absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-full bg-black/62 px-2 py-0.5 text-[10px] font-medium text-[#f5efe2] opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100">
         <Eye className="h-2.5 w-2.5 text-[#f0d27a]" />
-        速查
+        {tr(locale, "速查", "Lookup", "辞典")}
       </span>
     </div>
   );
@@ -493,6 +639,8 @@ function CardArtworkThumb({
 
 interface PickerCardTileProps {
   card: TarotCard;
+  localizedCard: TarotCard;
+  locale: Locale;
   deck: DeckDefinition;
   selectedEntry?: AssistSelectedCard;
   selectedPosition?: number;
@@ -511,6 +659,8 @@ interface PickerCardTileProps {
 
 const PickerCardTile = React.memo(function PickerCardTile({
   card,
+  localizedCard,
+  locale,
   deck,
   selectedEntry,
   selectedPosition,
@@ -524,15 +674,19 @@ const PickerCardTile = React.memo(function PickerCardTile({
 }: PickerCardTileProps) {
   const isSelected = Boolean(selectedEntry);
   const isReversed = selectedEntry?.reversed ?? false;
-  const suitInfo = SUIT_META[card.suit];
+  const suitSymbol = SUIT_SYMBOLS[card.suit];
+  const displayName = getCardDisplayName(card, locale);
+  const secondaryName = getCardSecondaryName(card, locale);
 
   const microCode =
     card.arcana === "major"
-      ? `${card.romanNumeral ?? card.number} · ${card.element}`
-      : `${suitInfo.symbol} ${getMinorShortCode(card.number)} · ${card.element}`;
+      ? `${card.romanNumeral ?? card.number} · ${localizedCard.element}`
+      : `${suitSymbol} ${getMinorShortCode(card.number, locale)} · ${localizedCard.element}`;
 
   const previewKeywords = (
-    isSelected && isReversed ? card.keywordsReversed : card.keywordsUpright
+    isSelected && isReversed
+      ? localizedCard.keywordsReversed
+      : localizedCard.keywordsUpright
   ).slice(0, 2);
 
   return (
@@ -562,16 +716,26 @@ const PickerCardTile = React.memo(function PickerCardTile({
               className="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none"
               style={REVERSED_BADGE_STYLE}
             >
-              #{selectedPosition} · 逆位
+              {tr(
+                locale,
+                `#${selectedPosition} · 逆位`,
+                `#${selectedPosition} · Rev`,
+                `#${selectedPosition} · 逆位置`
+              )}
             </span>
           ) : (
             <span className="shrink-0 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--accent-strong)]">
-              #{selectedPosition} · 正位
+              {tr(
+                locale,
+                `#${selectedPosition} · 正位`,
+                `#${selectedPosition} · Up`,
+                `#${selectedPosition} · 正位置`
+              )}
             </span>
           )
         ) : (
           <span className="shrink-0 text-[10px] text-[var(--text-muted)]/75">
-            {suitInfo.shortZh}
+            {localizeSuitShort(card.suit, locale)}
           </span>
         )}
       </div>
@@ -588,16 +752,28 @@ const PickerCardTile = React.memo(function PickerCardTile({
           );
         }}
         className="flex flex-1 flex-col text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-xl"
-        aria-label={`速查 ${card.nameZh} 基础牌义`}
+        aria-label={tr(
+          locale,
+          `速查 ${displayName} 基础牌义`,
+          `Quick lookup meaning for ${displayName}`,
+          `${displayName}の基本解説を見る`
+        )}
       >
-        <CardArtworkThumb card={card} deck={deck} reversed={isReversed} />
+        <CardArtworkThumb
+          card={card}
+          displayName={displayName}
+          secondaryName={secondaryName}
+          locale={locale}
+          deck={deck}
+          reversed={isReversed}
+        />
 
         <div className="mt-2 px-0.5">
           <h3 className="font-display truncate text-[13px] font-semibold tracking-wide text-[var(--text-primary)] sm:text-sm">
-            {card.nameZh}
+            {displayName}
           </h3>
           <p className="truncate text-[10px] tracking-wider text-[var(--text-muted)] uppercase">
-            {card.nameEn}
+            {secondaryName}
           </p>
 
           {/* 2 core keywords */}
@@ -624,11 +800,16 @@ const PickerCardTile = React.memo(function PickerCardTile({
                 soundEngine.playCardFlip(soundEnabled);
                 onToggleCardReversed(selectedEntry.uid);
               }}
-              aria-label={`将 ${card.nameZh} 翻转为${isReversed ? "正位" : "逆位"}`}
-              className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] px-1.5 py-1.5 text-[11px] font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+              aria-label={tr(
+                locale,
+                `将 ${displayName} 翻转为${isReversed ? "正位" : "逆位"}`,
+                `Flip ${displayName} to ${isReversed ? "Upright" : "Reversed"}`,
+                `${displayName}を${isReversed ? "正位置" : "逆位置"}に反転`
+              )}
+              className="inline-flex min-h-[34px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] px-1.5 py-1.5 text-[10px] font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95 sm:text-[11px]"
             >
               <RotateCw className="h-3 w-3 shrink-0" />
-              <span>翻正/逆</span>
+              <span>{tr(locale, "翻正/逆", "Flip", "正逆反転")}</span>
             </button>
             <button
               type="button"
@@ -636,12 +817,17 @@ const PickerCardTile = React.memo(function PickerCardTile({
                 soundEngine.playHoverTick(soundEnabled);
                 onRemoveCard(selectedEntry.uid);
               }}
-              aria-label={`从牌阵移除 ${card.nameZh}`}
+              aria-label={tr(
+                locale,
+                `从牌阵移除 ${displayName}`,
+                `Remove ${displayName} from spread`,
+                `${displayName}をスプレッドから削除`
+              )}
               style={REMOVE_BTN_STYLE}
-              className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition hover:brightness-110 active:scale-95"
+              className="inline-flex min-h-[34px] items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-1.5 py-1.5 text-[10px] font-semibold transition hover:brightness-110 active:scale-95 sm:text-[11px]"
             >
               <Trash2 className="h-3 w-3 shrink-0" />
-              <span>移除</span>
+              <span>{tr(locale, "移除", "Remove", "削除")}</span>
             </button>
           </>
         ) : (
@@ -651,30 +837,50 @@ const PickerCardTile = React.memo(function PickerCardTile({
               disabled={isLimitReached}
               title={
                 isLimitReached && maxCards
-                  ? `已达当前牌阵上限 ${maxCards} 张`
-                  : `以正位加入 ${card.nameZh}`
+                  ? tr(
+                      locale,
+                      `已达当前牌阵上限 ${maxCards} 张`,
+                      `Max ${maxCards} cards reached`,
+                      `上限の${maxCards}枚に達しました`
+                    )
+                  : tr(
+                      locale,
+                      `以正位加入 ${displayName}`,
+                      `Add ${displayName} Upright`,
+                      `${displayName}を正位置で追加`
+                    )
               }
               onClick={() => {
                 if (isLimitReached) return;
                 soundEngine.playCardDraw(soundEnabled);
                 onAddCard(card.id, false);
               }}
-              className={`inline-flex min-h-[34px] items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition ${
+              className={`inline-flex min-h-[34px] items-center justify-center gap-0.5 whitespace-nowrap rounded-xl border px-1 py-1.5 text-[10px] font-semibold transition sm:text-[11px] ${
                 isLimitReached
                   ? "cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 text-[var(--text-muted)] opacity-50"
                   : "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] active:scale-95"
               }`}
             >
               <Plus className="h-3 w-3 shrink-0" />
-              <span>正位</span>
+              <span>{tr(locale, "正位", "Upright", "正位置")}</span>
             </button>
             <button
               type="button"
               disabled={isLimitReached}
               title={
                 isLimitReached && maxCards
-                  ? `已达当前牌阵上限 ${maxCards} 张`
-                  : `以逆位加入 ${card.nameZh}`
+                  ? tr(
+                      locale,
+                      `已达当前牌阵上限 ${maxCards} 张`,
+                      `Max ${maxCards} cards reached`,
+                      `上限の${maxCards}枚に達しました`
+                    )
+                  : tr(
+                      locale,
+                      `以逆位加入 ${displayName}`,
+                      `Add ${displayName} Reversed`,
+                      `${displayName}を逆位置で追加`
+                    )
               }
               onClick={() => {
                 if (isLimitReached) return;
@@ -682,14 +888,14 @@ const PickerCardTile = React.memo(function PickerCardTile({
                 onAddCard(card.id, true);
               }}
               style={isLimitReached ? undefined : REVERSED_BTN_STYLE}
-              className={`inline-flex min-h-[34px] items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition ${
+              className={`inline-flex min-h-[34px] items-center justify-center gap-0.5 whitespace-nowrap rounded-xl border px-1 py-1.5 text-[10px] font-semibold transition sm:text-[11px] ${
                 isLimitReached
                   ? "cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 text-[var(--text-muted)] opacity-50"
                   : "hover:brightness-110 active:scale-95"
               }`}
             >
               <Plus className="h-3 w-3 shrink-0" />
-              <span>逆位</span>
+              <span>{tr(locale, "逆位", "Reversed", "逆位置")}</span>
             </button>
           </>
         )}
@@ -708,6 +914,7 @@ export function AssistCardPicker({
   onRemoveCard,
   onQuickLookup,
 }: AssistCardPickerProps): React.ReactElement {
+  const { locale } = useUranai();
   const [searchQuery, setSearchQuery] = useState("");
   const [suitFilter, setSuitFilter] = useState<AssistSuitFilter>("all");
   const [rankFilter, setRankFilter] = useState<AssistRankFilter>("all");
@@ -717,6 +924,15 @@ export function AssistCardPicker({
   const [onlySelected, setOnlySelected] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const suitFilterItems = useMemo(() => getSuitFilterItems(locale), [locale]);
+  const minorRankChips = useMemo(() => getMinorRankChips(locale), [locale]);
+  const majorRangeChips = useMemo(() => getMajorRangeChips(locale), [locale]);
+  const minorRankFilters = useMemo(() => getMinorRankFilters(locale), [locale]);
+  const cardSearchIndex = useMemo(
+    () => buildSearchIndex(TAROT_CARDS, locale),
+    [locale]
+  );
 
   const selectedMap = useMemo(() => {
     const map = new Map<
@@ -737,15 +953,19 @@ export function AssistCardPicker({
   // Base pool filtered by search query + onlySelected (used to compute live suit counts!)
   const searchScoredPool = useMemo(() => {
     const trimmed = searchQuery.trim();
-    const matches: Array<{ card: TarotCard; score: number }> = [];
+    const matches: Array<{ card: TarotCard; localizedCard: TarotCard; score: number }> = [];
 
-    for (const entry of CARD_SEARCH_INDEX) {
+    for (const entry of cardSearchIndex) {
       if (onlySelected && !selectedMap.has(entry.card.id)) {
         continue;
       }
       const score = trimmed ? scoreCardQuery(entry, trimmed) : 1;
       if (score > 0) {
-        matches.push({ card: entry.card, score });
+        matches.push({
+          card: entry.card,
+          localizedCard: entry.localizedCard,
+          score,
+        });
       }
     }
 
@@ -757,7 +977,7 @@ export function AssistCardPicker({
     }
 
     return matches;
-  }, [onlySelected, searchQuery, selectedMap]);
+  }, [cardSearchIndex, onlySelected, searchQuery, selectedMap]);
 
   // Live counts per suit pill
   const suitCounts = useMemo<Record<AssistSuitFilter, number>>(() => {
@@ -809,7 +1029,7 @@ export function AssistCardPicker({
 
         if (suitFilter === "major") {
           if (!majorRange) return true;
-          const rangeObj = MAJOR_RANGE_CHIPS.find((r) => r.id === majorRange);
+          const rangeObj = majorRangeChips.find((r) => r.id === majorRange);
           if (!rangeObj) return true;
           return card.number >= rangeObj.min && card.number <= rangeObj.max;
         }
@@ -825,11 +1045,11 @@ export function AssistCardPicker({
           return card.number >= 11;
         }
         return true;
-      })
-      .map(({ card }) => card);
+      });
   }, [
     allOnlyMajor,
     majorRange,
+    majorRangeChips,
     quickMinorNumber,
     rankFilter,
     searchScoredPool,
@@ -913,7 +1133,12 @@ export function AssistCardPicker({
 
   return (
     <section
-      aria-label="实体牌极速选牌器"
+      aria-label={tr(
+        locale,
+        "实体牌极速选牌器",
+        "Physical deck quick card picker",
+        "実物カード高速ピッカー"
+      )}
       className="space-y-3"
     >
       {/* Search + Multi-Level Fast Filter Console */}
@@ -936,7 +1161,12 @@ export function AssistCardPicker({
                 setSearchQuery("");
               }
             }}
-            placeholder="速搜牌名 / 罗马数字 / 数字 / 宫廷 / 元素（如 恋人、宝剑7、VI、ace、水）"
+            placeholder={tr(
+              locale,
+              "速搜牌名 / 罗马数字 / 数字 / 宫廷 / 元素（如 恋人、宝剑7、VI、ace、水）",
+              "Search card, numeral, court, or element (e.g. Lovers, 7 Swords, VI, Ace, Fire)",
+              "カード名・ローマ数字・数字・コート・元素を検索（例：恋人、ソード7、VI、エース、火）"
+            )}
             className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 py-2.5 pr-10 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
           />
           {searchQuery ? (
@@ -947,7 +1177,7 @@ export function AssistCardPicker({
                 setSearchQuery("");
                 searchInputRef.current?.focus();
               }}
-              aria-label="清空搜索"
+              aria-label={tr(locale, "清空搜索", "Clear search", "検索をクリア")}
               className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/90 text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-90"
             >
               <X className="h-3.5 w-3.5" />
@@ -958,10 +1188,10 @@ export function AssistCardPicker({
         {/* Level 1: Suit Filter Pills (with live counts) */}
         <div
           role="tablist"
-          aria-label="花色筛选"
+          aria-label={tr(locale, "花色筛选", "Filter by suit", "スート絞り込み")}
           className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
         >
-          {SUIT_FILTER_ITEMS.map((item) => {
+          {suitFilterItems.map((item) => {
             const active = suitFilter === item.id;
             const count = suitCounts[item.id];
             return (
@@ -1003,7 +1233,7 @@ export function AssistCardPicker({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  {MINOR_RANK_FILTERS.map((rf) => {
+                  {minorRankFilters.map((rf) => {
                     const active =
                       rankFilter === rf.id && quickMinorNumber === null;
                     return (
@@ -1023,24 +1253,35 @@ export function AssistCardPicker({
                   })}
                 </div>
                 <span className="text-[11px] text-[var(--text-muted)]">
-                  点数字直达单牌 · 再点取消
+                  {tr(
+                    locale,
+                    "点数字直达单牌 · 再点取消",
+                    "Tap rank to jump · tap again to clear",
+                    "数字・コートをタップで即絞り込み・再タップで解除"
+                  )}
                 </span>
               </div>
 
               {/* Keyboard-free 14-chip instant number & court jump strip */}
               <div className="grid grid-cols-7 gap-1 sm:grid-cols-[repeat(14,minmax(0,1fr))]">
-                {MINOR_RANK_CHIPS.map((chip) => {
+                {minorRankChips.map((chip) => {
                   const active = quickMinorNumber === chip.number;
                   const alreadySelected = selectedNumbersInSuit.has(
                     chip.number
                   );
+                  const suitShort = localizeSuitShort(suitFilter, locale);
                   return (
                     <button
                       key={chip.number}
                       type="button"
                       onClick={() => handleToggleQuickMinorNumber(chip.number)}
                       aria-pressed={active}
-                      title={`${SUIT_META[suitFilter].shortZh}${chip.fullLabel}`}
+                      title={tr(
+                        locale,
+                        `${suitShort}${chip.fullLabel}`,
+                        `${chip.fullLabel} of ${suitShort}`,
+                        `${suitShort}の${chip.fullLabel}`
+                      )}
                       className={`relative flex h-8 items-center justify-center rounded-xl border text-xs font-semibold transition active:scale-90 ${
                         active
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] shadow-[0_4px_14px_var(--cloth-glow)]"
@@ -1067,9 +1308,9 @@ export function AssistCardPicker({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
                 <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                号段速筛
+                {tr(locale, "号段速筛", "Arcana Range", "番号で絞込")}
               </span>
-              {MAJOR_RANGE_CHIPS.map((range) => {
+              {majorRangeChips.map((range) => {
                 const active = majorRange === range.id;
                 return (
                   <button
@@ -1092,14 +1333,23 @@ export function AssistCardPicker({
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[11px] text-[var(--text-muted)]">
                 <SlidersHorizontal className="h-3 w-3 text-[var(--accent)]" />
-                牌阶
+                {tr(locale, "牌阶", "Rank", "種類")}
               </span>
               {(
                 [
-                  { id: "all", label: "全部" },
-                  { id: "only-major", label: "仅大牌" },
-                  { id: "pips", label: "数字牌 A–10" },
-                  { id: "court", label: "宫廷人物牌" },
+                  { id: "all", label: tr(locale, "全部", "All", "すべて") },
+                  {
+                    id: "only-major",
+                    label: tr(locale, "仅大牌", "Major Only", "大アルカナのみ"),
+                  },
+                  {
+                    id: "pips",
+                    label: tr(locale, "数字牌 A–10", "Pips A–10", "数札 A–10"),
+                  },
+                  {
+                    id: "court",
+                    label: tr(locale, "宫廷人物牌", "Court Cards", "コートカード"),
+                  },
                 ] as const
               ).map((item) => {
                 const active =
@@ -1139,18 +1389,23 @@ export function AssistCardPicker({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
           <div className="flex flex-wrap items-center gap-2 text-[var(--text-secondary)]">
             <span>
-              当前命中{" "}
+              {tr(locale, "当前命中 ", "Showing ", "該当 ")}
               <strong className="font-semibold tabular-nums text-[var(--text-primary)]">
                 {filteredCards.length}
-              </strong>{" "}
-              张
+              </strong>
+              {tr(locale, " 张", " cards", "枚")}
             </span>
             {isLimitReached && typeof maxCards === "number" ? (
               <span
                 className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium"
                 style={REVERSED_BADGE_STYLE}
               >
-                已达牌阵上限 {maxCards} 张
+                {tr(
+                  locale,
+                  `已达牌阵上限 ${maxCards} 张`,
+                  `Max ${maxCards} cards reached`,
+                  `上限の${maxCards}枚に達しました`
+                )}
               </span>
             ) : null}
           </div>
@@ -1170,7 +1425,14 @@ export function AssistCardPicker({
               }`}
             >
               <CheckCircle2 className="h-3 w-3" />
-              <span>仅看已选 ({selectedCards.length})</span>
+              <span>
+                {tr(
+                  locale,
+                  `仅看已选 (${selectedCards.length})`,
+                  `Selected (${selectedCards.length})`,
+                  `選択中のみ (${selectedCards.length})`
+                )}
+              </span>
             </button>
 
             <button
@@ -1184,7 +1446,7 @@ export function AssistCardPicker({
               }`}
             >
               <RotateCcw className="h-3 w-3" />
-              <span>重置筛选</span>
+              <span>{tr(locale, "重置筛选", "Reset", "リセット")}</span>
             </button>
           </div>
         </div>
@@ -1195,15 +1457,40 @@ export function AssistCardPicker({
         <div className="uranai-glass rounded-3xl px-5 py-10 text-center space-y-3">
           <p className="font-display text-base font-semibold text-[var(--text-primary)]">
             {onlySelected && selectedCards.length === 0
-              ? "尚未选入任何实体牌"
-              : "未找到匹配的塔罗牌"}
+              ? tr(
+                  locale,
+                  "尚未选入任何实体牌",
+                  "No physical cards logged yet",
+                  "実物カードはまだ選択されていません"
+                )
+              : tr(
+                  locale,
+                  "未找到匹配的塔罗牌",
+                  "No matching tarot cards found",
+                  "一致するタロットカードが見つかりません"
+                )}
           </p>
           <p className="text-xs text-[var(--text-secondary)]">
             {onlySelected && selectedCards.length === 0
-              ? "关闭「仅看已选」后，可直接点击任意牌面的「+ 正位 / + 逆位」快速选入。"
+              ? tr(
+                  locale,
+                  "关闭「仅看已选」后，可直接点击任意牌面的「+ 正位 / + 逆位」快速选入。",
+                  'Turn off "Selected" to tap "+ Upright / + Reversed" on any card.',
+                  "「選択中のみ」をオフにし、任意のカードの「+ 正位置 / + 逆位置」をタップして追加してください。"
+                )
               : suitFilter !== "all" && suitCounts.all > 0
-                ? `「全部」花色下共有 ${suitCounts.all} 张匹配当前关键词，可切换查看或重置筛选。`
-                : "试试简短关键词（如 宝剑7、圣杯后、VI、火），或点击下方重置筛选。"}
+                ? tr(
+                    locale,
+                    `「全部」花色下共有 ${suitCounts.all} 张匹配当前关键词，可切换查看或重置筛选。`,
+                    `${suitCounts.all} matching cards exist under "All" suits. Switch or reset filters to view them.`,
+                    `「すべて」に現在のキーワードと一致するカードが${suitCounts.all}枚あります。切り替えて確認してください。`
+                  )
+                : tr(
+                    locale,
+                    "试试简短关键词（如 宝剑7、圣杯后、VI、火），或点击下方重置筛选。",
+                    "Try shorter terms (e.g. 7 Swords, Queen Cups, VI, Fire) or reset filters below.",
+                    "短いキーワード（例：ソード7、カップのクイーン、VI、火）を試すか、下からリセットしてください。"
+                  )}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             {suitFilter !== "all" && suitCounts.all > 0 ? (
@@ -1212,7 +1499,12 @@ export function AssistCardPicker({
                 onClick={() => handleSelectSuit("all")}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] transition hover:brightness-105 active:scale-95"
               >
-                切换到「全部」({suitCounts.all})
+                {tr(
+                  locale,
+                  `切换到「全部」(${suitCounts.all})`,
+                  `Switch to All (${suitCounts.all})`,
+                  `「すべて」に切替 (${suitCounts.all})`
+                )}
               </button>
             ) : null}
             <button
@@ -1221,18 +1513,20 @@ export function AssistCardPicker({
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              重置全部筛选
+              {tr(locale, "重置全部筛选", "Reset All Filters", "フィルターをリセット")}
             </button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3.5 md:grid-cols-4">
-          {filteredCards.map((card) => {
+          {filteredCards.map(({ card, localizedCard }) => {
             const match = selectedMap.get(card.id);
             return (
               <PickerCardTile
                 key={card.id}
                 card={card}
+                localizedCard={localizedCard}
+                locale={locale}
                 deck={deck}
                 selectedEntry={match?.entry}
                 selectedPosition={match?.position}

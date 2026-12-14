@@ -2,10 +2,17 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import type { DeckId, TarotCard, ThemeId } from "@/types/tarot";
+import type { DeckId, Locale, TarotCard, ThemeId } from "@/types/tarot";
+import { useUranai } from "@/context/UranaiProvider";
 import { getCardImagePath, getDeckById } from "@/data/decks";
 import { getThemeById } from "@/data/themes";
 import { useCardTilt } from "@/lib/gyroscope";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  tr,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import { CardBackArtwork, MuchaFallbackFront } from "./CardBackArtwork";
 
@@ -35,6 +42,8 @@ export interface TarotCard3DProps {
   performanceMode?: "full" | "tabletop";
   /** Optional stagger delay (seconds) for batched 3D card flips */
   flipDelay?: number;
+  /** Optional locale override (defaults to active UranaiProvider locale) */
+  locale?: Locale;
   onClick?: () => void;
   className?: string;
 }
@@ -136,7 +145,15 @@ function createLinenNoiseUri(): string | null {
   }
 }
 
-function ClassicFallbackFront({ card }: { card: TarotCard }) {
+function ClassicFallbackFront({
+  card,
+  displayName,
+  secondaryName,
+}: {
+  card: TarotCard;
+  displayName: string;
+  secondaryName: string;
+}) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-between bg-gradient-to-b from-[#1a1822] via-[#12101a] to-[#0b0a10] p-3 text-center text-[#f3e7cb]">
       <span className="font-serif text-[10px] tracking-[0.24em] text-[#d4af37]/80">
@@ -147,10 +164,10 @@ function ClassicFallbackFront({ card }: { card: TarotCard }) {
           ✦
         </div>
         <p className="font-serif text-sm font-semibold tracking-wider text-[#f7ebd2]">
-          {card.nameZh}
+          {displayName}
         </p>
         <p className="text-[9px] uppercase tracking-[0.18em] text-[#d4af37]/75">
-          {card.nameEn}
+          {secondaryName}
         </p>
       </div>
       <span className="text-[9px] tracking-[0.15em] text-[#f3e7cb]/55">
@@ -178,9 +195,27 @@ export const TarotCard3D = memo(function TarotCard3D({
   freeOrbit,
   performanceMode = "full",
   flipDelay = 0,
+  locale: localeProp,
   onClick,
   className = "",
 }: TarotCard3DProps) {
+  const { locale: contextLocale } = useUranai();
+  const locale = localeProp ?? contextLocale;
+  const localizedCard = useMemo(
+    () => localizeCard(card, locale),
+    [card, locale]
+  );
+  const displayName = useMemo(
+    () => getCardDisplayName(card, locale),
+    [card, locale]
+  );
+  const secondaryName = useMemo(
+    () => getCardSecondaryName(card, locale),
+    [card, locale]
+  );
+  const reversedLabel = tr(locale, "逆位", "Reversed", "逆位置");
+  const uprightLabel = tr(locale, "正位", "Upright", "正位置");
+
   const theme = getThemeById(themeId);
   const deck = getDeckById(deckId);
   const fullImagePath = getCardImagePath(deckId, card.slug);
@@ -631,14 +666,22 @@ export const TarotCard3D = memo(function TarotCard3D({
           }}
         >
           {showMuchaFallback ? (
-            <MuchaFallbackFront card={card} />
+            <MuchaFallbackFront card={localizedCard} />
           ) : showClassicFallback ? (
-            <ClassicFallbackFront card={card} />
+            <ClassicFallbackFront
+              card={localizedCard}
+              displayName={displayName}
+              secondaryName={secondaryName}
+            />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={resolvedImageSrc ?? ""}
-              alt={`${card.nameZh} ${card.nameEn}`}
+              alt={
+                locale === "en"
+                  ? displayName
+                  : `${displayName} (${card.nameEn})`
+              }
               loading={isFreeOrbit || size === "hero" ? "eager" : "lazy"}
               decoding="async"
               draggable={false}
@@ -786,13 +829,13 @@ export const TarotCard3D = memo(function TarotCard3D({
         {reversed && size !== "xs" ? (
           <div className="pointer-events-none absolute right-1.5 top-1.5 z-10">
             <span
-              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wider shadow-sm ${
+              className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide shadow-sm ${
                 theme.isLight
                   ? "border-[#9e6f2c]/55 bg-[#fbf6ea]/92 text-[#7d5218]"
                   : "border-[#d4af37]/55 bg-[#0b0d18]/90 text-[#f3d98a]"
               }`}
             >
-              逆位
+              {reversedLabel}
             </span>
           </div>
         ) : null}
@@ -826,8 +869,10 @@ export const TarotCard3D = memo(function TarotCard3D({
         tabIndex={onClick ? 0 : undefined}
         aria-label={
           flipped
-            ? `${card.nameZh} (${card.nameEn}) ${reversed ? "逆位" : "正位"}`
-            : `${slotLabel ? `${slotLabel} · ` : ""}未翻开的塔罗牌`
+            ? locale === "en"
+              ? `${displayName} (${reversed ? reversedLabel : uprightLabel})`
+              : `${displayName} (${card.nameEn}) ${reversed ? reversedLabel : uprightLabel}`
+            : `${slotLabel ? `${slotLabel} · ` : ""}${tr(locale, "未翻开的塔罗牌", "Face-down Tarot Card", "伏せられたタロットカード")}`
         }
         onClick={onClick}
         onKeyDown={handleKeyDown}
@@ -953,11 +998,13 @@ export const TarotCard3D = memo(function TarotCard3D({
               className="truncate font-serif text-xs font-semibold tracking-wider sm:text-sm"
               style={{ color: "var(--text-primary, #f3e7cb)" }}
             >
-              {flipped ? card.nameZh : "静待揭晓"}
+              {flipped
+                ? displayName
+                : tr(locale, "静待揭晓", "Awaiting Reveal", "展開待ち")}
             </span>
             {flipped ? (
               <span
-                className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-medium tracking-wider ${
+                className={`shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[9px] font-medium tracking-wide ${
                   reversed
                     ? theme.isLight
                       ? "border-amber-700/35 bg-amber-600/12 text-amber-800"
@@ -967,7 +1014,7 @@ export const TarotCard3D = memo(function TarotCard3D({
                       : "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
                 }`}
               >
-                {reversed ? "逆位" : "正位"}
+                {reversed ? reversedLabel : uprightLabel}
               </span>
             ) : null}
           </div>
@@ -976,7 +1023,7 @@ export const TarotCard3D = memo(function TarotCard3D({
               className="truncate text-[10px] tracking-[0.12em] opacity-70"
               style={{ color: "var(--text-secondary, #cbbca0)" }}
             >
-              {card.nameEn}
+              {secondaryName}
             </span>
           ) : null}
         </div>

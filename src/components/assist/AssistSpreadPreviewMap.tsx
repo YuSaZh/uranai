@@ -20,8 +20,15 @@ import type {
   TarotCard,
 } from "@/types/tarot";
 import type { AssistSelectedCard } from "@/components/assist/types";
+import { useUranai } from "@/context/UranaiProvider";
 import { getCardImagePath, getCardThumbPath } from "@/data/decks";
 import { getCardById } from "@/data/tarot-cards";
+import {
+  getCardDisplayName,
+  localizeSpread,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 
 export interface AssistSpreadPreviewMapProps {
@@ -160,17 +167,25 @@ function getSpreadLayoutPreset(spread: SpreadDefinition): SpreadLayoutPreset {
 
 function getDisplaySlotLabel(
   spread: SpreadDefinition,
-  index: number
+  index: number,
+  locale: Locale
 ): string {
   const slot = spread.slots[index];
   if (slot) {
     return `${slot.index + 1}. ${slot.labelZh}`;
   }
-  return `补牌 #${index - spread.slots.length + 1}`;
+  const bonusIndex = index - spread.slots.length + 1;
+  return tr(
+    locale,
+    `补牌 #${bonusIndex}`,
+    `Bonus #${bonusIndex}`,
+    `補足 #${bonusIndex}`
+  );
 }
 
 interface MiniCardThumbProps {
   card: TarotCard;
+  displayName: string;
   deck: DeckDefinition;
   reversed: boolean;
   isTiny: boolean;
@@ -178,6 +193,7 @@ interface MiniCardThumbProps {
 
 const MiniCardThumb = React.memo(function MiniCardThumb({
   card,
+  displayName,
   deck,
   reversed,
   isTiny,
@@ -205,7 +221,7 @@ const MiniCardThumb = React.memo(function MiniCardThumb({
       <img
         key={activeSrc}
         src={activeSrc}
-        alt={`${card.nameZh} (${card.nameEn})`}
+        alt={displayName}
         decoding="async"
         draggable={false}
         onError={handleError}
@@ -233,7 +249,7 @@ const MiniCardThumb = React.memo(function MiniCardThumb({
           isTiny ? "text-[7px]" : "text-[9px]"
         }`}
       >
-        {card.nameZh}
+        {displayName}
       </span>
     </div>
   );
@@ -241,6 +257,7 @@ const MiniCardThumb = React.memo(function MiniCardThumb({
 
 interface MiniSpreadSlotTileProps {
   slot: SpreadSlot;
+  locale: Locale;
   xPct: number;
   yPct: number;
   cardWidthClass: string;
@@ -257,6 +274,7 @@ interface MiniSpreadSlotTileProps {
 
 const MiniSpreadSlotTile = React.memo(function MiniSpreadSlotTile({
   slot,
+  locale,
   xPct,
   yPct,
   cardWidthClass,
@@ -271,6 +289,7 @@ const MiniSpreadSlotTile = React.memo(function MiniSpreadSlotTile({
   onSlotClick,
 }: MiniSpreadSlotTileProps) {
   const isFilled = Boolean(entry && card);
+  const displayName = card ? getCardDisplayName(card, locale) : "";
   const rotation = slot.rotation ?? 0;
 
   const zIndexClass = isSelected
@@ -290,12 +309,30 @@ const MiniSpreadSlotTile = React.memo(function MiniSpreadSlotTile({
           ? "scale(1.06)"
           : undefined;
 
+  const orientationLabel = entry?.reversed
+    ? tr(locale, "逆位", "Reversed", "逆位置")
+    : tr(locale, "正位", "Upright", "正位置");
+
   const ariaLabel =
     isFilled && entry && card
-      ? `牌位 ${slot.index + 1} ${slot.labelZh}：${card.nameZh}（${
-          entry.reversed ? "逆位" : "正位"
-        }）${isSwapTarget ? "，点击与此牌互换位置" : ""}`
-      : `空牌位 ${slot.index + 1} ${slot.labelZh}，点击查看牌位说明`;
+      ? tr(
+          locale,
+          `牌位 ${slot.index + 1} ${slot.labelZh}：${displayName}（${orientationLabel}）${
+            isSwapTarget ? "，点击与此牌互换位置" : ""
+          }`,
+          `Slot ${slot.index + 1} ${slot.labelZh}: ${displayName} (${orientationLabel})${
+            isSwapTarget ? ", tap to swap positions" : ""
+          }`,
+          `スロット${slot.index + 1} ${slot.labelZh}：${displayName}（${orientationLabel}）${
+            isSwapTarget ? "、タップして配置を入れ替え" : ""
+          }`
+        )
+      : tr(
+          locale,
+          `空牌位 ${slot.index + 1} ${slot.labelZh}，点击查看牌位说明`,
+          `Empty slot ${slot.index + 1} ${slot.labelZh}, tap to view slot description`,
+          `空きスロット${slot.index + 1} ${slot.labelZh}、タップして意味を表示`
+        );
 
   const cardFrameStateClass = isFilled
     ? isJustSwapped
@@ -325,10 +362,18 @@ const MiniSpreadSlotTile = React.memo(function MiniSpreadSlotTile({
         aria-label={ariaLabel}
         title={
           isFilled && entry && card
-            ? `${slot.index + 1}. ${slot.labelZh} · ${card.nameZh}（${
-                entry.reversed ? "逆位" : "正位"
-              }）`
-            : `${slot.index + 1}. ${slot.labelZh}（待录入）`
+            ? tr(
+                locale,
+                `${slot.index + 1}. ${slot.labelZh} · ${displayName}（${orientationLabel}）`,
+                `${slot.index + 1}. ${slot.labelZh} · ${displayName} (${orientationLabel})`,
+                `${slot.index + 1}. ${slot.labelZh}・${displayName}（${orientationLabel}）`
+              )
+            : tr(
+                locale,
+                `${slot.index + 1}. ${slot.labelZh}（待录入）`,
+                `${slot.index + 1}. ${slot.labelZh} (Empty)`,
+                `${slot.index + 1}. ${slot.labelZh}（未登録）`
+              )
         }
         style={buttonTransform ? { transform: buttonTransform } : undefined}
         className={`relative block overflow-hidden rounded-lg border transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${cardWidthClass} ${deck.aspectClass} ${
@@ -340,6 +385,7 @@ const MiniSpreadSlotTile = React.memo(function MiniSpreadSlotTile({
             <MiniCardThumb
               key={`${deck.id}-${card.id}`}
               card={card}
+              displayName={displayName}
               deck={deck}
               reversed={entry.reversed}
               isTiny={isTiny}
@@ -369,7 +415,7 @@ const MiniSpreadSlotTile = React.memo(function MiniSpreadSlotTile({
                   isTiny ? "px-0.5 py-[1px] text-[7px]" : "px-1 py-[1px] text-[8px]"
                 }`}
               >
-                逆
+                {tr(locale, "逆", "R", "逆")}
               </span>
             ) : null}
 
@@ -382,7 +428,7 @@ const MiniSpreadSlotTile = React.memo(function MiniSpreadSlotTile({
                   : "px-1 py-0.5 text-[9px] sm:text-[10px]"
               }`}
             >
-              {card.nameZh}
+              {displayName}
             </span>
           </>
         ) : (
@@ -442,6 +488,11 @@ export const AssistSpreadPreviewMap = React.memo(
     onFocusCard,
     onPickMoreCards,
   }: AssistSpreadPreviewMapProps) {
+    const { locale } = useUranai();
+    const localizedSpread = useMemo(
+      () => localizeSpread(spread, locale),
+      [spread, locale]
+    );
     const [collapsed, setCollapsed] = useState(false);
     const [selection, setSelection] = useState<SelectionState | null>(null);
     const [swapFeedback, setSwapFeedback] = useState<SwapFeedbackState | null>(
@@ -458,15 +509,18 @@ export const AssistSpreadPreviewMap = React.memo(
       };
     }, []);
 
-    const layout = useMemo(() => getSpreadLayoutPreset(spread), [spread]);
+    const layout = useMemo(
+      () => getSpreadLayoutPreset(localizedSpread),
+      [localizedSpread]
+    );
 
     const mappedSlots = useMemo(
       () =>
-        spread.slots.map((slot) => ({
+        localizedSpread.slots.map((slot) => ({
           slot,
           ...layout.mapCoord(slot),
         })),
-      [layout, spread.slots]
+      [layout, localizedSpread.slots]
     );
 
     const resolvedCards = useMemo(
@@ -474,24 +528,27 @@ export const AssistSpreadPreviewMap = React.memo(
       [selectedCards]
     );
 
-    const filledMainCount = Math.min(selectedCards.length, spread.cardCount);
-    const isComplete = filledMainCount >= spread.cardCount;
+    const filledMainCount = Math.min(
+      selectedCards.length,
+      localizedSpread.cardCount
+    );
+    const isComplete = filledMainCount >= localizedSpread.cardCount;
 
     const showSlotChipStrip = useMemo(
       () =>
-        spread.cardCount >= 6 ||
-        spread.slots.some((slot) => Boolean(slot.rotation)),
-      [spread.cardCount, spread.slots]
+        localizedSpread.cardCount >= 6 ||
+        localizedSpread.slots.some((slot) => Boolean(slot.rotation)),
+      [localizedSpread.cardCount, localizedSpread.slots]
     );
 
     const extraCards = useMemo(() => {
-      if (selectedCards.length <= spread.cardCount) return [];
+      if (selectedCards.length <= localizedSpread.cardCount) return [];
       const list: Array<{
         index: number;
         entry: AssistSelectedCard;
         card: TarotCard;
       }> = [];
-      for (let i = spread.cardCount; i < selectedCards.length; i++) {
+      for (let i = localizedSpread.cardCount; i < selectedCards.length; i++) {
         const entry = selectedCards[i];
         const card = resolvedCards[i];
         if (entry && card) {
@@ -499,11 +556,11 @@ export const AssistSpreadPreviewMap = React.memo(
         }
       }
       return list;
-    }, [resolvedCards, selectedCards, spread.cardCount]);
+    }, [resolvedCards, selectedCards, localizedSpread.cardCount]);
 
     // Derive validated selection without extra effect renders
     const selectedSlotIndex = useMemo(() => {
-      if (!selection || selection.spreadId !== spread.id) {
+      if (!selection || selection.spreadId !== localizedSpread.id) {
         return null;
       }
       if (selection.uid !== undefined) {
@@ -512,13 +569,20 @@ export const AssistSpreadPreviewMap = React.memo(
       }
       // Empty main slot selection
       return selection.index >= selectedCards.length &&
-        selection.index < spread.slots.length
+        selection.index < localizedSpread.slots.length
         ? selection.index
         : null;
-    }, [selectedCards, selection, spread.id, spread.slots.length]);
+    }, [
+      selectedCards,
+      selection,
+      localizedSpread.id,
+      localizedSpread.slots.length,
+    ]);
 
     const activeSwapFeedback =
-      swapFeedback && swapFeedback.spreadId === spread.id ? swapFeedback : null;
+      swapFeedback && swapFeedback.spreadId === localizedSpread.id
+        ? swapFeedback
+        : null;
 
     const hasFilledSelection =
       selectedSlotIndex !== null && selectedSlotIndex < selectedCards.length;
@@ -543,8 +607,8 @@ export const AssistSpreadPreviewMap = React.memo(
           soundEngine.playHoverTick(soundEnabled);
           if (selectedSlotIndex === idx) {
             setSelection(null);
-          } else if (idx < spread.slots.length) {
-            setSelection({ spreadId: spread.id, index: idx });
+          } else if (idx < localizedSpread.slots.length) {
+            setSelection({ spreadId: localizedSpread.id, index: idx });
           }
           return;
         }
@@ -564,8 +628,8 @@ export const AssistSpreadPreviewMap = React.memo(
           selectedSlotIndex !== idx
         ) {
           const fromIdx = selectedSlotIndex;
-          const labelA = getDisplaySlotLabel(spread, fromIdx);
-          const labelB = getDisplaySlotLabel(spread, idx);
+          const labelA = getDisplaySlotLabel(localizedSpread, fromIdx, locale);
+          const labelB = getDisplaySlotLabel(localizedSpread, idx, locale);
 
           onSwapCards(fromIdx, idx);
           setSelection(null);
@@ -574,9 +638,14 @@ export const AssistSpreadPreviewMap = React.memo(
             window.clearTimeout(swapTimerRef.current);
           }
           setSwapFeedback({
-            spreadId: spread.id,
+            spreadId: localizedSpread.id,
             pair: [fromIdx, idx],
-            message: `已互换「${labelA}」与「${labelB}」`,
+            message: tr(
+              locale,
+              `已互换「${labelA}」与「${labelB}」`,
+              `Swapped "${labelA}" and "${labelB}"`,
+              `「${labelA}」と「${labelB}」を入れ替えました`
+            ),
           });
           swapTimerRef.current = window.setTimeout(() => {
             setSwapFeedback(null);
@@ -589,19 +658,20 @@ export const AssistSpreadPreviewMap = React.memo(
         clearSwapFeedback();
         soundEngine.playHoverTick(soundEnabled);
         setSelection({
-          spreadId: spread.id,
+          spreadId: localizedSpread.id,
           index: idx,
           uid: clickedEntry.uid,
         });
       },
       [
         clearSwapFeedback,
+        locale,
+        localizedSpread,
         onSwapCards,
         resolvedCards,
         selectedCards,
         selectedSlotIndex,
         soundEnabled,
-        spread,
       ]
     );
 
@@ -626,16 +696,17 @@ export const AssistSpreadPreviewMap = React.memo(
         index: selectedSlotIndex,
         entry,
         card,
-        slotLabel: getDisplaySlotLabel(spread, selectedSlotIndex),
+        displayName: getCardDisplayName(card, locale),
+        slotLabel: getDisplaySlotLabel(localizedSpread, selectedSlotIndex, locale),
       };
-    }, [resolvedCards, selectedCards, selectedSlotIndex, spread]);
+    }, [locale, localizedSpread, resolvedCards, selectedCards, selectedSlotIndex]);
 
     const selectedEmptySlot = useMemo(() => {
       if (selectedSlotIndex === null || selectedSlotIndex < selectedCards.length) {
         return null;
       }
-      return spread.slots[selectedSlotIndex] ?? null;
-    }, [selectedCards.length, selectedSlotIndex, spread.slots]);
+      return localizedSpread.slots[selectedSlotIndex] ?? null;
+    }, [localizedSpread.slots, selectedCards.length, selectedSlotIndex]);
 
     const swappedSet = useMemo(() => {
       if (!activeSwapFeedback) return null;
@@ -652,7 +723,12 @@ export const AssistSpreadPreviewMap = React.memo(
               className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
             />
             <span className="font-display truncate text-xs font-semibold tracking-wide text-[var(--text-primary)] sm:text-[13px]">
-              牌阵位置预览 · {spread.nameZh}
+              {tr(
+                locale,
+                `牌阵位置预览 · ${localizedSpread.nameZh}`,
+                `Spread Map · ${localizedSpread.nameZh}`,
+                `スプレッド配置図・${localizedSpread.nameZh}`
+              )}
             </span>
             <span
               className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] leading-none font-semibold ${
@@ -661,7 +737,7 @@ export const AssistSpreadPreviewMap = React.memo(
                   : "border-[var(--border-accent)]/45 bg-[var(--accent-soft)] text-[var(--accent-strong)]"
               }`}
             >
-              {filledMainCount}/{spread.cardCount}
+              {filledMainCount}/{localizedSpread.cardCount}
             </span>
           </div>
 
@@ -671,7 +747,11 @@ export const AssistSpreadPreviewMap = React.memo(
             onClick={handleToggleCollapse}
             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
           >
-            <span>{collapsed ? "展开" : "收起"}</span>
+            <span>
+              {collapsed
+                ? tr(locale, "展开", "Show", "展開")
+                : tr(locale, "收起", "Hide", "折りたたむ")}
+            </span>
             {collapsed ? (
               <ChevronDown className="h-3.5 w-3.5" />
             ) : (
@@ -685,7 +765,12 @@ export const AssistSpreadPreviewMap = React.memo(
             {/* Tabletop 2D Spatial Preview Stage */}
             <div
               role="region"
-              aria-label={`${spread.nameZh} 牌阵位置图`}
+              aria-label={tr(
+                locale,
+                `${localizedSpread.nameZh} 牌阵位置图`,
+                `${localizedSpread.nameZh} spread map`,
+                `${localizedSpread.nameZh} スプレッド配置図`
+              )}
               className={`relative mt-2.5 w-full overflow-hidden rounded-xl border border-[var(--border-accent)]/35 bg-[var(--bg-surface)]/65 ${layout.stageHeightClass}`}
             >
               {/* Faint inner altar hairline frame & crosslines (pure flat CSS) */}
@@ -730,8 +815,9 @@ export const AssistSpreadPreviewMap = React.memo(
 
                 return (
                   <MiniSpreadSlotTile
-                    key={`${spread.id}-${slot.index}`}
+                    key={`${localizedSpread.id}-${slot.index}`}
                     slot={slot}
+                    locale={locale}
                     xPct={xPct}
                     yPct={yPct}
                     cardWidthClass={layout.cardWidthClass}
@@ -752,10 +838,15 @@ export const AssistSpreadPreviewMap = React.memo(
             {/* Numbered Slot Quick-Select Strip for 6+ / overlapping spreads */}
             {showSlotChipStrip ? (
               <div
-                aria-label="牌位快捷点选条"
+                aria-label={tr(
+                  locale,
+                  "牌位快捷点选条",
+                  "Quick slot selector",
+                  "スロット選択バー"
+                )}
                 className="mt-2 flex flex-wrap items-center gap-1.5"
               >
-                {spread.slots.map((slot) => {
+                {localizedSpread.slots.map((slot) => {
                   const entry = selectedCards[slot.index];
                   const card = resolvedCards[slot.index];
                   const isFilled = Boolean(entry && card);
@@ -763,6 +854,7 @@ export const AssistSpreadPreviewMap = React.memo(
                   const isSwapTarget =
                     hasFilledSelection && isFilled && !isSelected;
                   const isJustSwapped = swappedSet?.has(slot.index) ?? false;
+                  const cardName = card ? getCardDisplayName(card, locale) : "";
 
                   const chipStateClass = isJustSwapped
                     ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-300 [[data-light=true]_&]:border-emerald-700/45 [[data-light=true]_&]:bg-emerald-600/12 [[data-light=true]_&]:text-emerald-800"
@@ -776,16 +868,30 @@ export const AssistSpreadPreviewMap = React.memo(
 
                   return (
                     <button
-                      key={`chip-${spread.id}-${slot.index}`}
+                      key={`chip-${localizedSpread.id}-${slot.index}`}
                       type="button"
                       onClick={() => handleSlotClick(slot.index)}
                       aria-pressed={isSelected}
                       title={
                         isFilled && entry && card
-                          ? `${slot.index + 1}. ${slot.labelZh}：${card.nameZh}（${
-                              entry.reversed ? "逆位" : "正位"
-                            }）`
-                          : `${slot.index + 1}. ${slot.labelZh}（待录入）`
+                          ? tr(
+                              locale,
+                              `${slot.index + 1}. ${slot.labelZh}：${cardName}（${
+                                entry.reversed ? "逆位" : "正位"
+                              }）`,
+                              `${slot.index + 1}. ${slot.labelZh}: ${cardName} (${
+                                entry.reversed ? "Reversed" : "Upright"
+                              })`,
+                              `${slot.index + 1}. ${slot.labelZh}：${cardName}（${
+                                entry.reversed ? "逆位置" : "正位置"
+                              }）`
+                            )
+                          : tr(
+                              locale,
+                              `${slot.index + 1}. ${slot.labelZh}（待录入）`,
+                              `${slot.index + 1}. ${slot.labelZh} (Empty)`,
+                              `${slot.index + 1}. ${slot.labelZh}（未登録）`
+                            )
                       }
                       className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] leading-none font-medium transition-colors sm:text-[11px] ${chipStateClass}`}
                     >
@@ -809,7 +915,7 @@ export const AssistSpreadPreviewMap = React.memo(
                               : "bg-rose-500/20 text-rose-300 [[data-light=true]_&]:bg-rose-600/15 [[data-light=true]_&]:text-rose-700"
                           }`}
                         >
-                          逆
+                          {tr(locale, "逆", "R", "逆")}
                         </span>
                       ) : null}
                     </button>
@@ -818,17 +924,23 @@ export const AssistSpreadPreviewMap = React.memo(
               </div>
             ) : null}
 
-            {/* Extra Cards Strip (补牌区) when selectedCards exceeds spread.cardCount */}
+            {/* Extra Cards Strip when selectedCards exceeds spread.cardCount */}
             {extraCards.length > 0 ? (
               <div className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/55 px-2.5 py-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] font-medium text-[var(--text-secondary)] sm:text-[11px]">
-                    补牌区（可点选互换进牌阵）
+                    {tr(
+                      locale,
+                      "补牌区（可点选互换进牌阵）",
+                      "Bonus Cards (tap to swap into spread)",
+                      "補足カード（タップでスプレッドと入替）"
+                    )}
                   </span>
                   {extraCards.map(({ index, entry, card }) => {
                     const isSelected = selectedSlotIndex === index;
                     const isSwapTarget = hasFilledSelection && !isSelected;
                     const isJustSwapped = swappedSet?.has(index) ?? false;
+                    const cardName = getCardDisplayName(card, locale);
 
                     const extraStateClass = isJustSwapped
                       ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-300 [[data-light=true]_&]:border-emerald-700/45 [[data-light=true]_&]:bg-emerald-600/12 [[data-light=true]_&]:text-emerald-800"
@@ -855,7 +967,7 @@ export const AssistSpreadPreviewMap = React.memo(
                         >
                           #{index + 1}
                         </span>
-                        <span>{card.nameZh}</span>
+                        <span>{cardName}</span>
                         {entry.reversed ? (
                           <span
                             className={`text-[9px] font-semibold ${
@@ -864,7 +976,7 @@ export const AssistSpreadPreviewMap = React.memo(
                                 : "text-rose-300 [[data-light=true]_&]:text-rose-700"
                             }`}
                           >
-                            逆
+                            {tr(locale, "逆", "R", "逆")}
                           </span>
                         ) : null}
                       </button>
@@ -891,13 +1003,27 @@ export const AssistSpreadPreviewMap = React.memo(
                     [{selectedFilledInfo.slotLabel}]
                   </span>{" "}
                   <span className="font-medium">
-                    {selectedFilledInfo.card.nameZh}（
-                    {selectedFilledInfo.entry.reversed ? "逆位" : "正位"}）
+                    {tr(
+                      locale,
+                      `${selectedFilledInfo.displayName}（${
+                        selectedFilledInfo.entry.reversed ? "逆位" : "正位"
+                      }）`,
+                      `${selectedFilledInfo.displayName} (${
+                        selectedFilledInfo.entry.reversed ? "Reversed" : "Upright"
+                      })`,
+                      `${selectedFilledInfo.displayName}（${
+                        selectedFilledInfo.entry.reversed ? "逆位置" : "正位置"
+                      }）`
+                    )}
                   </span>
                   {selectedCards.length >= 2 ? (
                     <span className="text-[var(--text-secondary)]">
-                      {" "}
-                      · 点击另一牌位互换
+                      {tr(
+                        locale,
+                        " · 点击另一牌位互换",
+                        " · tap another slot to swap",
+                        " ・別のスロットをタップして入替"
+                      )}
                     </span>
                   ) : null}
                 </p>
@@ -909,7 +1035,7 @@ export const AssistSpreadPreviewMap = React.memo(
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-accent)]/50 bg-[var(--bg-surface)]/85 px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent-strong)]"
                   >
                     <RotateCw className="h-3 w-3" />
-                    <span>翻正/逆</span>
+                    <span>{tr(locale, "翻正/逆", "Flip", "正逆反転")}</span>
                   </button>
 
                   {onFocusCard ? (
@@ -922,7 +1048,7 @@ export const AssistSpreadPreviewMap = React.memo(
                       className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                     >
                       <LocateFixed className="h-3 w-3" />
-                      <span>定位</span>
+                      <span>{tr(locale, "定位", "Locate", "移動")}</span>
                     </button>
                   ) : null}
 
@@ -940,7 +1066,7 @@ export const AssistSpreadPreviewMap = React.memo(
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                   >
                     <BookOpen className="h-3 w-3" />
-                    <span>速查</span>
+                    <span>{tr(locale, "速查", "Lookup", "辞典")}</span>
                   </button>
 
                   <button
@@ -949,7 +1075,7 @@ export const AssistSpreadPreviewMap = React.memo(
                     className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/60 px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                   >
                     <X className="h-3 w-3" />
-                    <span>取消</span>
+                    <span>{tr(locale, "取消", "Cancel", "キャンセル")}</span>
                   </button>
                 </div>
               </div>
@@ -959,7 +1085,12 @@ export const AssistSpreadPreviewMap = React.memo(
                   <span className="font-semibold text-[var(--accent-strong)]">
                     [{selectedEmptySlot.index + 1}. {selectedEmptySlot.labelZh}]
                   </span>{" "}
-                  待录入 · {selectedEmptySlot.description}
+                  {tr(
+                    locale,
+                    `待录入 · ${selectedEmptySlot.description}`,
+                    `Empty · ${selectedEmptySlot.description}`,
+                    `未登録・${selectedEmptySlot.description}`
+                  )}
                 </p>
 
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -973,7 +1104,7 @@ export const AssistSpreadPreviewMap = React.memo(
                       className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)] bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-contrast)] transition-opacity hover:opacity-90"
                     >
                       <Plus className="h-3 w-3" />
-                      <span>去选牌</span>
+                      <span>{tr(locale, "去选牌", "Pick Card", "カードを選ぶ")}</span>
                     </button>
                   ) : null}
 
@@ -983,7 +1114,7 @@ export const AssistSpreadPreviewMap = React.memo(
                     className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/60 px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                   >
                     <X className="h-3 w-3" />
-                    <span>关闭</span>
+                    <span>{tr(locale, "关闭", "Close", "閉じる")}</span>
                   </button>
                 </div>
               </div>
@@ -995,15 +1126,32 @@ export const AssistSpreadPreviewMap = React.memo(
                       aria-hidden="true"
                       className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
                     />
-                    <span>点击任意牌位后，再点另一牌位即可直接互换位置</span>
+                    <span>
+                      {tr(
+                        locale,
+                        "点击任意牌位后，再点另一牌位即可直接互换位置",
+                        "Tap any slot, then tap another slot to swap their positions.",
+                        "任意のスロットをタップし、別のスロットをタップすると配置を入れ替えられます。"
+                      )}
+                    </span>
                   </>
                 ) : selectedCards.length === 1 ? (
                   <span>
-                    点击牌面可快速翻正/逆或速查；继续录入更多牌后可点选互换位置
+                    {tr(
+                      locale,
+                      "点击牌面可快速翻正/逆或速查；继续录入更多牌后可点选互换位置",
+                      "Tap the card to flip or look up; add more cards to swap positions.",
+                      "カードをタップで正逆反転や辞典表示。さらにカードを追加すると入替できます。"
+                    )}
                   </span>
                 ) : (
                   <span>
-                    点击上方任意虚线牌位可查看牌位含义，选入实体牌后将按此位置排布
+                    {tr(
+                      locale,
+                      "点击上方任意虚线牌位可查看牌位含义，选入实体牌后将按此位置排布",
+                      "Tap any dashed slot above to view its meaning; logged cards fill slots in order.",
+                      "上の点線スロットをタップすると意味を確認できます。カードを選ぶと順に配置されます。"
+                    )}
                   </span>
                 )}
               </div>

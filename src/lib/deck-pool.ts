@@ -1,6 +1,7 @@
 import type {
   DeckPoolConfig,
   DeckPoolPresetId,
+  Locale,
   MinorSuitKey,
   TarotCard,
 } from "@/types/tarot";
@@ -346,21 +347,71 @@ export function sanitizeDeckPool(raw: unknown): DeckPoolConfig {
   return normalized;
 }
 
+const PRESET_SHORT_BY_LOCALE: Record<
+  Exclude<DeckPoolPresetId, "custom">,
+  Record<Locale, { title: string; short: string }>
+> = {
+  "full-78": {
+    zh: { title: "完整 78 张全牌组", short: "全牌" },
+    en: { title: "Full 78-Card Deck", short: "Full" },
+    ja: { title: "フルデッキ 78枚", short: "フル" },
+  },
+  "major-22": {
+    zh: { title: "仅大阿卡纳 22 张", short: "仅大牌" },
+    en: { title: "Major Arcana Only (22)", short: "Major" },
+    ja: { title: "大アルカナのみ 22枚", short: "大アルカナ" },
+  },
+  "minor-56": {
+    zh: { title: "仅小阿卡纳 56 张", short: "仅小牌" },
+    en: { title: "Minor Arcana Only (56)", short: "Minor" },
+    ja: { title: "小アルカナのみ 56枚", short: "小アルカナ" },
+  },
+  "pips-40": {
+    zh: { title: "仅数字牌 40 张", short: "数字牌" },
+    en: { title: "Numbered Pips Only (40)", short: "Pips" },
+    ja: { title: "数札のみ 40枚", short: "数札" },
+  },
+  "major-court-38": {
+    zh: { title: "大牌 + 宫廷人物 38 张", short: "大牌+宫廷" },
+    en: { title: "Major + Court (38)", short: "Major+Court" },
+    ja: { title: "大アルカナ＋人物札 38枚", short: "大+人物" },
+  },
+  "court-16": {
+    zh: { title: "仅宫廷人物牌 16 张", short: "宫廷牌" },
+    en: { title: "Court Cards Only (16)", short: "Court" },
+    ja: { title: "コートカードのみ 16枚", short: "人物札" },
+  },
+};
+
 export function getDeckPoolShortLabel(
   config: DeckPoolConfig,
-  activeCount?: number
+  activeCount?: number,
+  locale: Locale = "zh"
 ): string {
   const count = activeCount ?? getPoolCardIds(config).length;
-  const preset = DECK_POOL_PRESETS.find((p) => p.id === config.presetId);
-  if (preset) {
-    return `${preset.shortLabel} · ${count}张`;
+  if (config.presetId !== "custom") {
+    const entry = PRESET_SHORT_BY_LOCALE[config.presetId];
+    if (entry) {
+      if (locale === "en") return `${entry.en.short} · ${count}`;
+      if (locale === "ja") return `${entry.ja.short} · ${count}枚`;
+      return `${entry.zh.short} · ${count}张`;
+    }
   }
+  if (locale === "en") return `Custom · ${count}`;
+  if (locale === "ja") return `カスタム · ${count}枚`;
   return `自定义 · ${count}张`;
 }
 
-export function getDeckPoolTitle(config: DeckPoolConfig): string {
-  const preset = DECK_POOL_PRESETS.find((p) => p.id === config.presetId);
-  if (preset) return preset.nameZh;
+export function getDeckPoolTitle(
+  config: DeckPoolConfig,
+  locale: Locale = "zh"
+): string {
+  if (config.presetId !== "custom") {
+    const entry = PRESET_SHORT_BY_LOCALE[config.presetId];
+    if (entry) return entry[locale].title;
+  }
   const count = getPoolCardIds(config).length;
+  if (locale === "en") return `Custom Pool (${count} cards)`;
+  if (locale === "ja") return `カスタムデッキ（${count}枚）`;
   return `自定义牌池（${count} 张）`;
 }

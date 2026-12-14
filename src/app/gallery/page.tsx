@@ -11,31 +11,41 @@ import {
   getCardThumbPath,
   getDeckBackImagePath,
 } from "@/data/decks";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  localizeDeck,
+  localizeSuitShort,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import { CardInspectorModal } from "@/components/tarot/CardInspectorModal";
 import type { DeckDefinition, SuitType, TarotCard } from "@/types/tarot";
 
 type SuitFilter = "all" | SuitType;
 
-const SUIT_FILTERS: Array<{ id: SuitFilter; label: string; count: number }> = [
-  { id: "all", label: "全部", count: 78 },
-  { id: "major", label: "大阿卡纳", count: 22 },
-  { id: "wands", label: "权杖", count: 14 },
-  { id: "cups", label: "圣杯", count: 14 },
-  { id: "swords", label: "宝剑", count: 14 },
-  { id: "pentacles", label: "星币", count: 14 },
+const SUIT_FILTER_DEFS: Array<{ id: SuitFilter; count: number }> = [
+  { id: "all", count: 78 },
+  { id: "major", count: 22 },
+  { id: "wands", count: 14 },
+  { id: "cups", count: 14 },
+  { id: "swords", count: 14 },
+  { id: "pentacles", count: 14 },
 ];
 
-const SUIT_BADGE_MAP: Record<SuitType, { label: string; symbol: string }> = {
-  major: { label: "大阿卡纳", symbol: "✦" },
-  wands: { label: "权杖", symbol: "🜂" },
-  cups: { label: "圣杯", symbol: "🜄" },
-  swords: { label: "宝剑", symbol: "🜁" },
-  pentacles: { label: "星币", symbol: "🜃" },
+const SUIT_SYMBOLS: Record<SuitType, string> = {
+  major: "✦",
+  wands: "🜂",
+  cups: "🜄",
+  swords: "🜁",
+  pentacles: "🜃",
 };
 
 interface GalleryCardTileProps {
   card: TarotCard;
+  locale: Locale;
   deck: DeckDefinition;
   eager: boolean;
   onSelect: (card: TarotCard) => void;
@@ -43,6 +53,7 @@ interface GalleryCardTileProps {
 
 const GalleryCardTile = memo(function GalleryCardTile({
   card,
+  locale,
   deck,
   eager,
   onSelect,
@@ -84,7 +95,9 @@ const GalleryCardTile = memo(function GalleryCardTile({
 
   const isMuchaPublished =
     deck.id === "mucha-hamster" && MUCHA_AVAILABLE_SLUGS.has(card.slug);
-  const suitInfo = SUIT_BADGE_MAP[card.suit];
+  const suitSymbol = SUIT_SYMBOLS[card.suit];
+  const displayName = getCardDisplayName(card, locale);
+  const secondaryName = getCardSecondaryName(card, locale);
 
   return (
     <button
@@ -105,10 +118,10 @@ const GalleryCardTile = memo(function GalleryCardTile({
                 className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-gradient-to-b from-[#1f1a2d] via-[#151220] to-[#0e0c16] text-center"
               >
                 <span className="font-display text-lg text-[var(--accent)]/55 animate-pulse">
-                  {suitInfo.symbol}
+                  {suitSymbol}
                 </span>
                 <span className="font-display px-2 text-[10px] tracking-[0.18em] text-[var(--text-muted)]">
-                  {card.nameZh}
+                  {displayName}
                 </span>
               </div>
             )}
@@ -117,7 +130,7 @@ const GalleryCardTile = memo(function GalleryCardTile({
               key={activeSrc}
               ref={imgRef}
               src={activeSrc}
-              alt={`${card.nameZh} (${card.nameEn})`}
+              alt={displayName}
               loading={eager ? "eager" : "lazy"}
               decoding="async"
               onLoad={() => setLoaded(true)}
@@ -139,17 +152,17 @@ const GalleryCardTile = memo(function GalleryCardTile({
             </span>
             <div className="flex flex-col items-center gap-1.5 px-1">
               <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#d4af37]/45 bg-[#d4af37]/10 text-base text-[#f0d27a]">
-                {suitInfo.symbol}
+                {suitSymbol}
               </span>
               <span className="font-display text-sm font-semibold tracking-wider text-[#f7ebd2]">
-                {card.nameZh}
+                {displayName}
               </span>
               <span className="line-clamp-1 text-[9px] tracking-[0.14em] text-[#d4af37]/75 uppercase">
-                {card.nameEn}
+                {secondaryName}
               </span>
             </div>
             <span className="rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10 px-2 py-0.5 text-[9px] text-[#e7ca7b]/85">
-              点击查看 3D 卡面
+              {tr(locale, "点击查看 3D 卡面", "Tap for 3D View", "タップして3D鑑賞")}
             </span>
           </div>
         )}
@@ -163,7 +176,7 @@ const GalleryCardTile = memo(function GalleryCardTile({
         {/* Published Mucha Artwork Badge (solid translucent fill — zero per-card backdrop-filter) */}
         {isMuchaPublished && (
           <span className="absolute top-2 right-2 inline-flex items-center gap-0.5 rounded-full border border-[#f0d27a]/65 bg-black/78 px-2 py-0.5 text-[9px] font-medium text-[#f5df94]">
-            ✦ 高清原画
+            {tr(locale, "✦ 高清原画", "✦ HD Art", "✦ 高画質原画")}
           </span>
         )}
       </div>
@@ -172,10 +185,10 @@ const GalleryCardTile = memo(function GalleryCardTile({
       <div className="mt-2.5 flex items-baseline justify-between gap-1 px-1 pb-0.5">
         <div className="min-w-0">
           <div className="font-display truncate text-sm font-semibold text-[var(--text-primary)]">
-            {card.nameZh}
+            {displayName}
           </div>
           <div className="truncate text-[10px] tracking-wide text-[var(--text-muted)]">
-            {card.nameEn}
+            {secondaryName}
           </div>
         </div>
         <span className="font-display shrink-0 text-[11px] font-medium text-[var(--accent)]">
@@ -187,7 +200,7 @@ const GalleryCardTile = memo(function GalleryCardTile({
 });
 
 export default function GalleryPage() {
-  const { deck, theme, prefs, setDeckId } = useUranai();
+  const { locale, deck, theme, prefs, setDeckId } = useUranai();
 
   const [suitFilter, setSuitFilter] = useState<SuitFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -196,6 +209,15 @@ export default function GalleryPage() {
   const [showBackModal, setShowBackModal] = useState(false);
 
   const deckBackImage = getDeckBackImagePath(deck.id);
+
+  const localizedDecks = useMemo(
+    () => DECKS.map((d) => localizeDeck(d, locale)),
+    [locale]
+  );
+  const localizedActiveDeck = useMemo(
+    () => localizeDeck(deck, locale),
+    [deck, locale]
+  );
 
   const handleSelectCard = useCallback(
     (picked: TarotCard) => {
@@ -218,16 +240,27 @@ export default function GalleryPage() {
       }
       if (!q) return true;
 
+      const locCard = localizeCard(card, locale);
+      const jaCard = locale === "ja" ? locCard : localizeCard(card, "ja");
+      const enCard = locale === "en" ? locCard : localizeCard(card, "en");
+
       return (
         card.nameZh.toLowerCase().includes(q) ||
         card.nameEn.toLowerCase().includes(q) ||
+        jaCard.nameZh.toLowerCase().includes(q) ||
+        locCard.nameZh.toLowerCase().includes(q) ||
         card.element.toLowerCase().includes(q) ||
+        enCard.element.toLowerCase().includes(q) ||
+        jaCard.element.toLowerCase().includes(q) ||
         card.astrology.toLowerCase().includes(q) ||
+        locCard.astrology.toLowerCase().includes(q) ||
         card.keywordsUpright.some((kw) => kw.toLowerCase().includes(q)) ||
-        card.keywordsReversed.some((kw) => kw.toLowerCase().includes(q))
+        card.keywordsReversed.some((kw) => kw.toLowerCase().includes(q)) ||
+        locCard.keywordsUpright.some((kw) => kw.toLowerCase().includes(q)) ||
+        locCard.keywordsReversed.some((kw) => kw.toLowerCase().includes(q))
       );
     });
-  }, [deck.id, onlyMuchaPublished, searchQuery, suitFilter]);
+  }, [deck.id, locale, onlyMuchaPublished, searchQuery, suitFilter]);
 
   return (
     <div className="space-y-5">
@@ -237,22 +270,37 @@ export default function GalleryPage() {
           Arcana Gallery
         </p>
         <h1 className="font-display text-2xl font-semibold tracking-wide text-[var(--text-primary)] sm:text-3xl">
-          塔罗卡面鉴赏馆
+          {tr(locale, "塔罗卡面鉴赏馆", "Arcana Card Gallery", "タロットカード図鑑")}
         </h1>
         <p className="text-sm text-[var(--text-secondary)]">
-          珍藏全套 78 张大、小阿卡纳象征图谱，点击任意牌面进入 3D 追光与正逆位全解。
+          {tr(
+            locale,
+            "珍藏全套 78 张大、小阿卡纳象征图谱，点击任意牌面进入 3D 追光与正逆位全解。",
+            "Explore all 78 Major & Minor Arcana artworks. Tap any card for 3D specular inspection and full upright & reversed meanings.",
+            "大アルカナ・小アルカナ全78枚の象徴図譜を収録。カードをタップすると3D鑑賞と正逆両面の詳しい解説をご覧いただけます。"
+          )}
         </p>
       </header>
 
       {/* Prominent Deck Switcher Tabs */}
       <section className="uranai-glass gold-shimmer-border rounded-3xl p-4 sm:p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {DECKS.map((item) => {
+          {localizedDecks.map((item) => {
             const active = item.id === deck.id;
             const isMucha = item.id === "mucha-hamster";
             const tabLabel = isMucha
-              ? `穆夏仓鼠塔罗 · ${MUCHA_AVAILABLE_SLUGS.size}/78 高清原画 + 专属牌背`
-              : "经典韦特塔罗 · 78/78";
+              ? tr(
+                  locale,
+                  `${item.nameZh} · ${MUCHA_AVAILABLE_SLUGS.size}/78 高清原画 + 专属牌背`,
+                  `${item.nameZh} · ${MUCHA_AVAILABLE_SLUGS.size}/78 HD Art + Custom Back`,
+                  `${item.nameZh}・${MUCHA_AVAILABLE_SLUGS.size}/78 高画質原画＋専用裏面`
+                )
+              : tr(
+                  locale,
+                  `${item.nameZh} · 78/78`,
+                  `${item.nameZh} · 78/78`,
+                  `${item.nameZh}・78/78`
+                );
 
             return (
               <button
@@ -299,17 +347,19 @@ export default function GalleryPage() {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                {deck.nameZh}
+                {localizedActiveDeck.nameZh}
               </span>
               <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-strong)]">
-                {deck.badge}
+                {localizedActiveDeck.badge}
               </span>
-              <span className="text-xs text-[var(--text-muted)]">
-                {deck.nameEn}
-              </span>
+              {locale !== "en" && (
+                <span className="text-xs text-[var(--text-muted)]">
+                  {localizedActiveDeck.nameEn}
+                </span>
+              )}
             </div>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              {deck.description}
+              {localizedActiveDeck.description}
             </p>
           </div>
 
@@ -326,8 +376,13 @@ export default function GalleryPage() {
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {onlyMuchaPublished
-                  ? "显示全部 78 张"
-                  : `仅看已实装原画 (${MUCHA_AVAILABLE_SLUGS.size})`}
+                  ? tr(locale, "显示全部 78 张", "Show All 78", "全78枚を表示")
+                  : tr(
+                      locale,
+                      `仅看已实装原画 (${MUCHA_AVAILABLE_SLUGS.size})`,
+                      `Published Art Only (${MUCHA_AVAILABLE_SLUGS.size})`,
+                      `実装済み原画のみ (${MUCHA_AVAILABLE_SLUGS.size})`
+                    )}
               </button>
               {deckBackImage && (
                 <button
@@ -336,7 +391,7 @@ export default function GalleryPage() {
                   className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                 >
                   <Eye className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  鉴赏专属牌背
+                  {tr(locale, "鉴赏专属牌背", "Inspect Card Back", "専用裏面を見る")}
                 </button>
               )}
             </div>
@@ -352,14 +407,23 @@ export default function GalleryPage() {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索牌名（如 愚者 / The Moon）、元素或正逆位关键词…"
+            placeholder={tr(
+              locale,
+              "搜索牌名（如 愚者 / The Moon）、元素或正逆位关键词…",
+              "Search card name (e.g. The Moon), element, or keywords…",
+              "カード名（例：月 / The Moon）・元素・キーワードを検索…"
+            )}
             className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-glass)] py-2.5 pr-4 pl-11 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] backdrop-blur-md focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {SUIT_FILTERS.map((item) => {
+          {SUIT_FILTER_DEFS.map((item) => {
             const active = suitFilter === item.id;
+            const label =
+              item.id === "all"
+                ? tr(locale, "全部", "All", "すべて")
+                : localizeSuitShort(item.id, locale);
             return (
               <button
                 key={item.id}
@@ -374,7 +438,7 @@ export default function GalleryPage() {
                     : "border-[var(--border-subtle)] bg-[var(--bg-glass)] text-[var(--text-secondary)] hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                {item.label}
+                {label}
                 <span className="ml-1 opacity-75">{item.count}</span>
               </button>
             );
@@ -386,10 +450,20 @@ export default function GalleryPage() {
       {filteredCards.length === 0 ? (
         <div className="uranai-glass rounded-3xl px-6 py-12 text-center">
           <p className="font-display text-base font-semibold text-[var(--text-primary)]">
-            未找到符合条件的塔罗牌
+            {tr(
+              locale,
+              "未找到符合条件的塔罗牌",
+              "No matching tarot cards found",
+              "条件に一致するカードが見つかりません"
+            )}
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            请尝试清空关键词或切换其他花色分类。
+            {tr(
+              locale,
+              "请尝试清空关键词或切换其他花色分类。",
+              "Try clearing your search or selecting another suit.",
+              "キーワードをクリアするか、別のスートに切り替えてみてください。"
+            )}
           </p>
         </div>
       ) : (
@@ -398,6 +472,7 @@ export default function GalleryPage() {
             <GalleryCardTile
               key={`${deck.id}-${card.id}`}
               card={card}
+              locale={locale}
               deck={deck}
               eager={index < 10}
               onSelect={handleSelectCard}
@@ -433,22 +508,37 @@ export default function GalleryPage() {
             >
               <img
                 src={deckBackImage}
-                alt="穆夏仓鼠塔罗专属牌背"
+                alt={tr(
+                  locale,
+                  "穆夏仓鼠塔罗专属牌背",
+                  "Mucha Hamster Tarot Exclusive Card Back",
+                  "ミュシャ・ハムスタータロット専用裏面"
+                )}
                 className="h-full w-full object-cover"
               />
             </div>
             <h3 className="font-display mt-4 text-base font-semibold text-[var(--text-primary)]">
-              穆夏仓鼠塔罗 · 专属烫金牌背
+              {tr(
+                locale,
+                "穆夏仓鼠塔罗 · 专属烫金牌背",
+                "Mucha Hamster · Gilded Card Back",
+                "ミュシャ・ハムスター・専用箔押し裏面"
+              )}
             </h3>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              新艺术对称花环与双月星盘纹饰，在洗牌与抽牌仪式中全程呈现。
+              {tr(
+                locale,
+                "新艺术对称花环与双月星盘纹饰，在洗牌与抽牌仪式中全程呈现。",
+                "Art Nouveau botanical wreath and twin-moon astrolabe filigree, featured throughout every shuffle and draw ritual.",
+                "アール・ヌーヴォーの対称花輪と双月アストロラーベ紋様。シャッフルからドローまで儀式を通して彩ります。"
+              )}
             </p>
             <button
               type="button"
               onClick={() => setShowBackModal(false)}
               className="mt-4 rounded-full bg-[var(--accent)] px-5 py-1.5 text-xs font-semibold text-[var(--accent-contrast)]"
             >
-              关闭鉴赏
+              {tr(locale, "关闭鉴赏", "Close Preview", "閉じる")}
             </button>
           </div>
         </div>

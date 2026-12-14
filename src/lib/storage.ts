@@ -6,6 +6,7 @@ import type {
   ClothMotifId,
   DeckId,
   DrawnCard,
+  Locale,
   ReadingCategoryId,
   ReadingRecord,
   SpreadId,
@@ -139,34 +140,54 @@ export function getLocalDateKey(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+function sanitizeLocale(value: unknown): Locale | undefined {
+  if (value === "zh" || value === "en" || value === "ja") {
+    return value;
+  }
+  return undefined;
+}
+
+export function sanitizePrefs(raw: unknown): UserPreferences {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_PREFS };
+  }
+  const parsed = raw as Partial<UserPreferences>;
+  const locale = sanitizeLocale(parsed.locale);
+  const result: UserPreferences = {
+    themeId: sanitizeThemeId(parsed.themeId),
+    deckId: sanitizeDeckId(parsed.deckId),
+    soundEnabled:
+      typeof parsed.soundEnabled === "boolean"
+        ? parsed.soundEnabled
+        : DEFAULT_PREFS.soundEnabled,
+    hapticsEnabled:
+      typeof parsed.hapticsEnabled === "boolean"
+        ? parsed.hapticsEnabled
+        : DEFAULT_PREFS.hapticsEnabled,
+    gyroEnabled:
+      typeof parsed.gyroEnabled === "boolean"
+        ? parsed.gyroEnabled
+        : DEFAULT_PREFS.gyroEnabled,
+    allowReversed:
+      typeof parsed.allowReversed === "boolean"
+        ? parsed.allowReversed
+        : DEFAULT_PREFS.allowReversed,
+    clothDetail: sanitizeClothDetail(parsed.clothDetail),
+    deckPool: sanitizeDeckPool(parsed.deckPool),
+  };
+  if (locale !== undefined) {
+    result.locale = locale;
+  }
+  return result;
+}
+
 export function loadLocalPrefs(): UserPreferences {
   if (!isBrowser()) return DEFAULT_PREFS;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.PREFS);
     if (!raw) return DEFAULT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<UserPreferences>;
-    return {
-      themeId: sanitizeThemeId(parsed.themeId),
-      deckId: sanitizeDeckId(parsed.deckId),
-      soundEnabled:
-        typeof parsed.soundEnabled === "boolean"
-          ? parsed.soundEnabled
-          : DEFAULT_PREFS.soundEnabled,
-      hapticsEnabled:
-        typeof parsed.hapticsEnabled === "boolean"
-          ? parsed.hapticsEnabled
-          : DEFAULT_PREFS.hapticsEnabled,
-      gyroEnabled:
-        typeof parsed.gyroEnabled === "boolean"
-          ? parsed.gyroEnabled
-          : DEFAULT_PREFS.gyroEnabled,
-      allowReversed:
-        typeof parsed.allowReversed === "boolean"
-          ? parsed.allowReversed
-          : DEFAULT_PREFS.allowReversed,
-      clothDetail: sanitizeClothDetail(parsed.clothDetail),
-      deckPool: sanitizeDeckPool(parsed.deckPool),
-    };
+    const parsed = JSON.parse(raw) as unknown;
+    return sanitizePrefs(parsed);
   } catch {
     return DEFAULT_PREFS;
   }
@@ -351,7 +372,8 @@ export function exportReadingsToJson(readings: ReadingRecord[]): string {
 }
 
 export function parseImportedReadings(
-  rawJson: string
+  rawJson: string,
+  locale: Locale = "zh"
 ): { ok: true; readings: ReadingRecord[] } | { ok: false; error: string } {
   try {
     const parsed = JSON.parse(rawJson) as unknown;
@@ -370,7 +392,12 @@ export function parseImportedReadings(
     if (!list) {
       return {
         ok: false,
-        error: "文件格式不受支持：请导入 Uranai 导出的占卜记录 JSON 文件。",
+        error:
+          locale === "en"
+            ? "Unsupported file format: please import a Uranai reading journal JSON export."
+            : locale === "ja"
+              ? "非対応のファイル形式です。Uranai から書き出した JSON ファイルを指定してください。"
+              : "文件格式不受支持：请导入 Uranai 导出的占卜记录 JSON 文件。",
       };
     }
 
@@ -383,7 +410,12 @@ export function parseImportedReadings(
     if (valid.length === 0) {
       return {
         ok: false,
-        error: "未在文件中找到有效的占卜记录数据。",
+        error:
+          locale === "en"
+            ? "No valid reading records were found in this file."
+            : locale === "ja"
+              ? "有効な鑑定履歴データが見つかりませんでした。"
+              : "未在文件中找到有效的占卜记录数据。",
       };
     }
 
@@ -391,7 +423,12 @@ export function parseImportedReadings(
   } catch {
     return {
       ok: false,
-      error: "JSON 文件解析失败，请确认文件完整无损坏。",
+      error:
+        locale === "en"
+          ? "Failed to parse JSON. Please make sure the file is complete and valid."
+          : locale === "ja"
+            ? "JSON の解析に失敗しました。ファイルが破損していないかご確認ください。"
+            : "JSON 文件解析失败，请确认文件完整无损坏。",
     };
   }
 }
@@ -561,20 +598,17 @@ export async function syncFromCloud(
   let mergedPrefs = localPrefs;
   const cloudPrefsRow = prefsResult.data as CloudPrefsRow | null;
   if (cloudPrefsRow) {
-    mergedPrefs = {
-      themeId: sanitizeThemeId(cloudPrefsRow.theme_id),
-      deckId: sanitizeDeckId(cloudPrefsRow.deck_id),
+    mergedPrefs = sanitizePrefs({
+      themeId: cloudPrefsRow.theme_id,
+      deckId: cloudPrefsRow.deck_id,
       soundEnabled: Boolean(cloudPrefsRow.sound_enabled),
       hapticsEnabled: Boolean(cloudPrefsRow.haptics_enabled),
       gyroEnabled: Boolean(cloudPrefsRow.gyro_enabled),
       allowReversed: Boolean(cloudPrefsRow.allow_reversed),
-      clothDetail: sanitizeClothDetail(
-        cloudPrefsRow.cloth_detail ?? localPrefs.clothDetail
-      ),
-      deckPool: sanitizeDeckPool(
-        cloudPrefsRow.deck_pool ?? localPrefs.deckPool
-      ),
-    };
+      clothDetail: cloudPrefsRow.cloth_detail ?? localPrefs.clothDetail,
+      deckPool: cloudPrefsRow.deck_pool ?? localPrefs.deckPool,
+      locale: localPrefs.locale,
+    });
   } else {
     await pushPrefsToCloud(userId, localPrefs);
   }

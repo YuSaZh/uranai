@@ -14,18 +14,31 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { DeckPoolConfig, MinorSuitKey, SuitType } from "@/types/tarot";
+import type {
+  DeckPoolConfig,
+  Locale,
+  MinorSuitKey,
+  SuitType,
+} from "@/types/tarot";
+import { useUranai } from "@/context/UranaiProvider";
 import { TAROT_CARDS } from "@/data/tarot-cards";
 import {
   DECK_POOL_PRESETS,
   DEFAULT_DECK_POOL,
   MINOR_SUIT_KEYS,
-  MINOR_SUIT_META,
   THEMATIC_POOL_TEMPLATES,
+  type ThematicPoolTemplate,
   getPoolCards,
   isCardIncludedByGroups,
   normalizeDeckPool,
 } from "@/lib/deck-pool";
+import {
+  getCardDisplayName,
+  localizeCard,
+  localizeDeckPoolPreset,
+  localizeSuitShort,
+  tr,
+} from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 
 export interface DeckPoolModalProps {
@@ -40,14 +53,73 @@ export interface DeckPoolModalProps {
 
 type CardFilterTab = "all" | SuitType;
 
-const FILTER_TABS: Array<{ id: CardFilterTab; label: string }> = [
-  { id: "all", label: "全部" },
-  { id: "major", label: "大阿卡纳" },
-  { id: "wands", label: "权杖" },
-  { id: "cups", label: "圣杯" },
-  { id: "swords", label: "宝剑" },
-  { id: "pentacles", label: "星币" },
-];
+function getLocalizedThematicTemplate(
+  tpl: ThematicPoolTemplate,
+  locale: Locale
+): { name: string; desc: string } {
+  switch (tpl.id) {
+    case "love-cups-36":
+      return {
+        name: tr(
+          locale,
+          "情感专测（大牌+圣杯）",
+          "Love Focus (Major + Cups)",
+          "恋愛特化（大アルカナ＋カップ）"
+        ),
+        desc: tr(
+          locale,
+          "22 大阿卡纳 + 14 圣杯牌，聚焦感情共振与情绪流动",
+          "22 Major Arcana + 14 Cups focused on love, bonds & emotional flow",
+          "大アルカナ22枚＋カップ14枚。愛情や心の響き合いに焦点"
+        ),
+      };
+    case "career-wealth-50":
+      return {
+        name: tr(
+          locale,
+          "事业财富（大牌+权杖+星币）",
+          "Career & Wealth (Major + Wands/Pentacles)",
+          "仕事・金運（大アルカナ＋ワンド・ペンタクル）"
+        ),
+        desc: tr(
+          locale,
+          "22 大阿卡纳 + 权杖与星币 28 张，聚焦行动力与现实收获",
+          "22 Major Arcana + 28 Wands & Pentacles for drive & material results",
+          "大アルカナ22枚＋ワンド＆ペンタクル28枚。行動力と実りに焦点"
+        ),
+      };
+    case "clarity-swords-36":
+      return {
+        name: tr(
+          locale,
+          "思辨抉择（大牌+宝剑）",
+          "Clarity & Choices (Major + Swords)",
+          "決断・思考（大アルカナ＋ソード）"
+        ),
+        desc: tr(
+          locale,
+          "22 大阿卡纳 + 14 宝剑牌，专注清晰判断与局势破冰",
+          "22 Major Arcana + 14 Swords for clear judgment & breakthroughs",
+          "大アルカナ22枚＋ソード14枚。明晰な判断と突破口に焦点"
+        ),
+      };
+    default:
+      return { name: tpl.nameZh, desc: tpl.desc };
+  }
+}
+
+function getMinorSuitSubLabel(suitKey: MinorSuitKey, locale: Locale): string {
+  switch (suitKey) {
+    case "wands":
+      return tr(locale, "火 · Wands", "Fire · Action", "火 · 行動と情熱");
+    case "cups":
+      return tr(locale, "水 · Cups", "Water · Emotion", "水 · 感情と直感");
+    case "swords":
+      return tr(locale, "风 · Swords", "Air · Mind", "風 · 思考と決断");
+    case "pentacles":
+      return tr(locale, "土 · Pentacles", "Earth · Matter", "地 · 物質と仕事");
+  }
+}
 
 export function DeckPoolModal({
   open,
@@ -58,11 +130,24 @@ export function DeckPoolModal({
   onApply,
   onClose,
 }: DeckPoolModalProps) {
+  const { locale } = useUranai();
   const [mounted, setMounted] = useState(false);
   const [draft, setDraft] = useState<DeckPoolConfig>(value);
   const [showCardPicker, setShowCardPicker] = useState(false);
   const [filterTab, setFilterTab] = useState<CardFilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
+
+  const filterTabs = useMemo<Array<{ id: CardFilterTab; label: string }>>(
+    () => [
+      { id: "all", label: tr(locale, "全部", "All", "すべて") },
+      { id: "major", label: localizeSuitShort("major", locale) },
+      { id: "wands", label: localizeSuitShort("wands", locale) },
+      { id: "cups", label: localizeSuitShort("cups", locale) },
+      { id: "swords", label: localizeSuitShort("swords", locale) },
+      { id: "pentacles", label: localizeSuitShort("pentacles", locale) },
+    ],
+    [locale]
+  );
 
   useEffect(() => {
     setMounted(true);
@@ -102,18 +187,30 @@ export function DeckPoolModal({
     [excludedSet, groupEligibleCards]
   );
 
+  const localizedGroupEligibleCards = useMemo(
+    () =>
+      groupEligibleCards.map((raw) => ({
+        raw,
+        localized: localizeCard(raw, locale),
+        displayName: getCardDisplayName(raw, locale),
+      })),
+    [groupEligibleCards, locale]
+  );
+
   const filteredPickerCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return groupEligibleCards.filter((card) => {
-      if (filterTab !== "all" && card.suit !== filterTab) return false;
+    return localizedGroupEligibleCards.filter(({ raw, localized, displayName }) => {
+      if (filterTab !== "all" && raw.suit !== filterTab) return false;
       if (!q) return true;
       return (
-        card.nameZh.toLowerCase().includes(q) ||
-        card.nameEn.toLowerCase().includes(q) ||
-        (card.romanNumeral?.toLowerCase().includes(q) ?? false)
+        raw.nameZh.toLowerCase().includes(q) ||
+        raw.nameEn.toLowerCase().includes(q) ||
+        localized.nameZh.toLowerCase().includes(q) ||
+        displayName.toLowerCase().includes(q) ||
+        (raw.romanNumeral?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [filterTab, groupEligibleCards, searchQuery]);
+  }, [filterTab, localizedGroupEligibleCards, searchQuery]);
 
   const anyMinorRankOn = draft.includeMinorPips || draft.includeCourt;
   const anySuitOn = MINOR_SUIT_KEYS.some((k) => draft.suits[k]);
@@ -211,7 +308,12 @@ export function DeckPoolModal({
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="洗牌牌池与占卜规则设置"
+            aria-label={tr(
+              locale,
+              "洗牌牌池与占卜规则设置",
+              "Deck Pool & Divination Rules",
+              "使用デッキ範囲と占いルール"
+            )}
             initial={{ opacity: 0, y: 36, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 28, scale: 0.98 }}
@@ -230,20 +332,35 @@ export function DeckPoolModal({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
-                      洗牌牌池与占卜规则
+                      {tr(
+                        locale,
+                        "洗牌牌池与占卜规则",
+                        "Deck Pool & Divination Rules",
+                        "デッキ範囲と占いルール"
+                      )}
                     </h2>
                     <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                         activeCount === 0 || belowMinSpread
                           ? "border-amber-400/50 bg-amber-500/20 text-amber-200"
                           : "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                       }`}
                     >
-                      已纳入 {activeCount} / 78 张
+                      {tr(
+                        locale,
+                        `已纳入 ${activeCount} / 78 张`,
+                        `${activeCount} / 78 Cards`,
+                        `${activeCount} / 78枚 使用中`
+                      )}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    按不同占卜流派自由设定参与洗牌、揉搓与摊牌的牌组范围
+                    {tr(
+                      locale,
+                      "按不同占卜流派自由设定参与洗牌、揉搓与摊牌的牌组范围",
+                      "Customize which arcana, suits, or individual cards enter your shuffle & draw",
+                      "占術や好みに合わせて、シャッフルに使うアルカナ・スート・個別カードを自由に設定"
+                    )}
                   </p>
                 </div>
               </div>
@@ -251,7 +368,12 @@ export function DeckPoolModal({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="关闭牌池规则弹窗"
+                aria-label={tr(
+                  locale,
+                  "关闭牌池规则弹窗",
+                  "Close deck pool settings",
+                  "デッキ範囲設定を閉じる"
+                )}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-muted)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
@@ -265,17 +387,28 @@ export function DeckPoolModal({
             >
               {/* Section 1: 6 Traditional Divination Rule Presets */}
               <section className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-                    经典占卜流派规则
+                    {tr(
+                      locale,
+                      "经典占卜流派规则",
+                      "Traditional Reading Presets",
+                      "定番のデッキプリセット"
+                    )}
                   </h3>
                   <span className="text-[11px] text-[var(--text-muted)]">
-                    一键切换常用牌数
+                    {tr(
+                      locale,
+                      "一键切换常用牌数",
+                      "One-tap deck configurations",
+                      "よく使う構成をワンタップ切替"
+                    )}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {DECK_POOL_PRESETS.map((preset) => {
                     const active = draft.presetId === preset.id;
+                    const locPreset = localizeDeckPoolPreset(preset.id, locale);
                     return (
                       <button
                         key={preset.id}
@@ -291,14 +424,19 @@ export function DeckPoolModal({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="flex min-w-0 items-center gap-1.5">
                             <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                              {preset.nameZh}
+                              {locPreset.name}
                             </span>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <span className="rounded-full border border-[var(--border-subtle)] bg-black/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent-strong)]">
-                              {preset.cardCount} 张
+                            <span className="whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-black/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent-strong)]">
+                              {tr(
+                                locale,
+                                `${preset.cardCount} 张`,
+                                `${preset.cardCount} cards`,
+                                `${preset.cardCount}枚`
+                              )}
                             </span>
                             {active ? (
                               <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)]">
@@ -308,10 +446,10 @@ export function DeckPoolModal({
                           </div>
                         </div>
                         <span className="mt-1 text-[10px] font-medium text-[var(--accent)]">
-                          {preset.traditionTag}
+                          {locPreset.badge}
                         </span>
                         <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                          {preset.description}
+                          {locPreset.desc}
                         </p>
                       </button>
                     );
@@ -322,10 +460,16 @@ export function DeckPoolModal({
               {/* Section 1.5: Quick Thematic Combinations */}
               <section className="space-y-1.5">
                 <span className="block text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-                  专题快速组合
+                  {tr(
+                    locale,
+                    "专题快速组合",
+                    "Thematic Quick Combos",
+                    "テーマ別クイック構成"
+                  )}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {THEMATIC_POOL_TEMPLATES.map((tpl) => {
+                    const locTpl = getLocalizedThematicTemplate(tpl, locale);
                     const isMatch =
                       draft.includeMajor === tpl.config.includeMajor &&
                       draft.includeMinorPips === tpl.config.includeMinorPips &&
@@ -338,7 +482,7 @@ export function DeckPoolModal({
                       <button
                         key={tpl.id}
                         type="button"
-                        title={tpl.desc}
+                        title={locTpl.desc}
                         onClick={() => {
                           soundEngine.playHoverTick(soundEnabled);
                           setDraft(tpl.config);
@@ -349,8 +493,8 @@ export function DeckPoolModal({
                             : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-accent)]"
                         }`}
                       >
-                        <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                        <span>{tpl.nameZh}</span>
+                        <Sparkles className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+                        <span>{locTpl.name}</span>
                       </button>
                     );
                   })}
@@ -359,12 +503,22 @@ export function DeckPoolModal({
 
               {/* Section 2: Granular Group Toggles */}
               <section className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/55 p-3.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
-                    自定义分组勾选（决定哪些牌加入洗牌）
+                    {tr(
+                      locale,
+                      "自定义分组勾选（决定哪些牌加入洗牌）",
+                      "Custom Group Selection",
+                      "カスタムグループ選択"
+                    )}
                   </h3>
                   <span className="text-[10px] text-[var(--text-muted)]">
-                    可自由搭配大牌、牌阶与花色
+                    {tr(
+                      locale,
+                      "可自由搭配大牌、牌阶与花色",
+                      "Mix Major Arcana, ranks & suits",
+                      "アルカナ・階級・スートを自由に組合せ"
+                    )}
                   </span>
                 </div>
 
@@ -380,11 +534,15 @@ export function DeckPoolModal({
                     }`}
                   >
                     <div>
-                      <div className="text-xs font-semibold">大阿卡纳</div>
-                      <div className="text-[10px] opacity-80">0–XXI · 22 张</div>
+                      <div className="text-xs font-semibold">
+                        {localizeSuitShort("major", locale)}
+                      </div>
+                      <div className="text-[10px] opacity-80">
+                        {tr(locale, "0–XXI · 22 张", "0–XXI · 22 cards", "0–XXI · 22枚")}
+                      </div>
                     </div>
                     <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-md border ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                         draft.includeMajor
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "border-[var(--border-subtle)]"
@@ -404,11 +562,25 @@ export function DeckPoolModal({
                     }`}
                   >
                     <div>
-                      <div className="text-xs font-semibold">小牌 · 数字牌</div>
-                      <div className="text-[10px] opacity-80">Ace–10 · 每花色 10 张</div>
+                      <div className="text-xs font-semibold">
+                        {tr(
+                          locale,
+                          "小牌 · 数字牌",
+                          "Minor · Pip Cards",
+                          "小アルカナ・数札"
+                        )}
+                      </div>
+                      <div className="text-[10px] opacity-80">
+                        {tr(
+                          locale,
+                          "Ace–10 · 每花色 10 张",
+                          "Ace–10 · 10 per suit",
+                          "Ace–10 · 各スート10枚"
+                        )}
+                      </div>
                     </div>
                     <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-md border ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                         draft.includeMinorPips
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "border-[var(--border-subtle)]"
@@ -428,11 +600,25 @@ export function DeckPoolModal({
                     }`}
                   >
                     <div>
-                      <div className="text-xs font-semibold">小牌 · 宫廷牌</div>
-                      <div className="text-[10px] opacity-80">侍从~国王 · 每花色 4 张</div>
+                      <div className="text-xs font-semibold">
+                        {tr(
+                          locale,
+                          "小牌 · 宫廷牌",
+                          "Minor · Court Cards",
+                          "小アルカナ・コート"
+                        )}
+                      </div>
+                      <div className="text-[10px] opacity-80">
+                        {tr(
+                          locale,
+                          "侍从~国王 · 每花色 4 张",
+                          "Page–King · 4 per suit",
+                          "ペイジ〜キング · 各4枚"
+                        )}
+                      </div>
                     </div>
                     <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-md border ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                         draft.includeCourt
                           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "border-[var(--border-subtle)]"
@@ -445,19 +631,28 @@ export function DeckPoolModal({
 
                 {/* 4 Minor Suits Row */}
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
                     <span className="text-[11px] font-medium text-[var(--text-secondary)]">
-                      小阿卡纳四元素花色
+                      {tr(
+                        locale,
+                        "小阿卡纳四元素花色",
+                        "Minor Arcana Elemental Suits",
+                        "小アルカナ 4スート"
+                      )}
                     </span>
                     {!anyMinorRankOn && anySuitOn ? (
                       <span className="text-[10px] text-amber-300/90">
-                        请至少勾选「数字牌」或「宫廷牌」
+                        {tr(
+                          locale,
+                          "请至少勾选「数字牌」或「宫廷牌」",
+                          "Enable at least Pip Cards or Court Cards",
+                          "「数札」または「コート」を有効にしてください"
+                        )}
                       </span>
                     ) : null}
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {MINOR_SUIT_KEYS.map((suitKey) => {
-                      const meta = MINOR_SUIT_META[suitKey];
                       const active = draft.suits[suitKey] && anyMinorRankOn;
                       const suitCount =
                         (draft.includeMinorPips ? 10 : 0) +
@@ -474,15 +669,17 @@ export function DeckPoolModal({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-semibold">
-                              {meta.nameZh}
+                            <span className="truncate text-xs font-semibold">
+                              {localizeSuitShort(suitKey, locale)}
                             </span>
-                            <span className="rounded-full bg-black/20 px-1.5 py-0.5 text-[9px]">
-                              {active ? `${suitCount}张` : "未选"}
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-black/20 px-1.5 py-0.5 text-[9px]">
+                              {active
+                                ? tr(locale, `${suitCount}张`, `${suitCount}`, `${suitCount}枚`)
+                                : tr(locale, "未选", "Off", "除外")}
                             </span>
                           </div>
-                          <span className="mt-0.5 text-[10px] opacity-80">
-                            {meta.badge} · {meta.nameEn}
+                          <span className="mt-0.5 truncate text-[10px] opacity-80">
+                            {getMinorSuitSubLabel(suitKey, locale)}
                           </span>
                         </button>
                       );
@@ -501,14 +698,24 @@ export function DeckPoolModal({
                   }}
                   className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left"
                 >
-                  <div className="flex items-center gap-2">
-                    <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                     <span className="text-xs font-semibold text-[var(--text-primary)]">
-                      按单张牌精细剔除 / 纳入（如先抽出指示牌不参与洗牌）
+                      {tr(
+                        locale,
+                        "按单张牌精细剔除 / 纳入（如先抽出指示牌不参与洗牌）",
+                        "Exclude / Include Individual Cards (e.g. Significator)",
+                        "個別カードの除外・組み入れ（象徴カードを外す等）"
+                      )}
                     </span>
                     {activeExcludedInGroupCount > 0 ? (
-                      <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200">
-                        已剔除 {activeExcludedInGroupCount} 张
+                      <span className="whitespace-nowrap rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200">
+                        {tr(
+                          locale,
+                          `已剔除 ${activeExcludedInGroupCount} 张`,
+                          `${activeExcludedInGroupCount} excluded`,
+                          `${activeExcludedInGroupCount}枚 除外中`
+                        )}
                       </span>
                     ) : null}
                   </div>
@@ -528,7 +735,12 @@ export function DeckPoolModal({
                           type="text"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="搜索牌名（如 愚人、恋人、权杖三）…"
+                          placeholder={tr(
+                            locale,
+                            "搜索牌名（如 愚人、恋人、权杖三）…",
+                            "Search cards (e.g. Fool, Lovers, 3 of Wands)…",
+                            "カード名で検索（例：愚者、恋人、ワンドの3）…"
+                          )}
                           className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)]/60 py-1.5 pr-3 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                         />
                       </div>
@@ -542,16 +754,16 @@ export function DeckPoolModal({
                               excludedCardIds: [],
                             }));
                           }}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--accent-strong)] transition hover:brightness-110"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--accent-strong)] transition hover:brightness-110"
                         >
                           <RotateCcw className="h-3 w-3" />
-                          全部重新纳入
+                          {tr(locale, "全部重新纳入", "Include All", "すべて戻す")}
                         </button>
                       ) : null}
                     </div>
 
                     <div className="flex flex-wrap gap-1">
-                      {FILTER_TABS.map((tab) => (
+                      {filterTabs.map((tab) => (
                         <button
                           key={tab.id}
                           type="button"
@@ -569,17 +781,22 @@ export function DeckPoolModal({
 
                     {filteredPickerCards.length === 0 ? (
                       <p className="py-4 text-center text-xs text-[var(--text-muted)]">
-                        当前分组或筛选条件下没有可选牌面。
+                        {tr(
+                          locale,
+                          "当前分组或筛选条件下没有可选牌面。",
+                          "No cards match the current groups or filter.",
+                          "現在の条件に一致するカードがありません。"
+                        )}
                       </p>
                     ) : (
                       <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4">
-                        {filteredPickerCards.map((card) => {
-                          const isExcluded = excludedSet.has(card.id);
+                        {filteredPickerCards.map(({ raw, displayName }) => {
+                          const isExcluded = excludedSet.has(raw.id);
                           return (
                             <button
-                              key={card.id}
+                              key={raw.id}
                               type="button"
-                              onClick={() => handleToggleCardExclusion(card.id)}
+                              onClick={() => handleToggleCardExclusion(raw.id)}
                               className={`flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left text-[11px] transition ${
                                 isExcluded
                                   ? "border-rose-400/35 bg-rose-500/10 text-[var(--text-muted)] line-through opacity-75"
@@ -587,8 +804,8 @@ export function DeckPoolModal({
                               }`}
                             >
                               <span className="truncate">
-                                {card.romanNumeral ? `${card.romanNumeral} ` : ""}
-                                {card.nameZh}
+                                {raw.romanNumeral ? `${raw.romanNumeral} ` : ""}
+                                {displayName}
                               </span>
                               <span
                                 className={`h-2 w-2 shrink-0 rounded-full ${
@@ -612,8 +829,18 @@ export function DeckPoolModal({
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>
                     {activeCount === 0
-                      ? "至少需要保留 1 张牌才能洗牌占卜。"
-                      : `当前「${spreadLabel ?? "所选牌阵"}」需要 ${minRequiredCards} 张牌，已选牌池仅 ${activeCount} 张。`}
+                      ? tr(
+                          locale,
+                          "至少需要保留 1 张牌才能洗牌占卜。",
+                          "Keep at least 1 card in the deck pool to draw.",
+                          "占うには最低1枚のカードを残してください。"
+                        )
+                      : tr(
+                          locale,
+                          `当前「${spreadLabel ?? "所选牌阵"}」需要 ${minRequiredCards} 张牌，已选牌池仅 ${activeCount} 张。`,
+                          `The selected spread${spreadLabel ? ` (${spreadLabel})` : ""} requires ${minRequiredCards} cards, but only ${activeCount} are active.`,
+                          `現在の「${spreadLabel ?? "選択スプレッド"}」には${minRequiredCards}枚必要ですが、現在は${activeCount}枚のみです。`
+                        )}
                   </span>
                 </div>
                 <button
@@ -622,9 +849,9 @@ export function DeckPoolModal({
                     soundEngine.playHoverTick(soundEnabled);
                     setDraft(DEFAULT_DECK_POOL);
                   }}
-                  className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-400/30"
+                  className="shrink-0 whitespace-nowrap rounded-full border border-amber-300/50 bg-amber-400/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-400/30"
                 >
-                  恢复 78 张
+                  {tr(locale, "恢复 78 张", "Restore 78", "78枚に戻す")}
                 </button>
               </div>
             ) : null}
@@ -637,28 +864,33 @@ export function DeckPoolModal({
                   soundEngine.playHoverTick(soundEnabled);
                   setDraft(DEFAULT_DECK_POOL);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)] active:scale-95"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                重置 78 张全副
+                {tr(locale, "重置 78 张全副", "Reset to 78", "全78枚にリセット")}
               </button>
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full border border-[var(--border-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
+                  className="whitespace-nowrap rounded-full border border-[var(--border-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
                 >
-                  取消
+                  {tr(locale, "取消", "Cancel", "キャンセル")}
                 </button>
                 <button
                   type="button"
                   disabled={activeCount < 1}
                   onClick={handleApply}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-40"
                 >
                   <Check className="h-3.5 w-3.5" />
-                  应用规则（{activeCount} 张洗牌）
+                  {tr(
+                    locale,
+                    `应用规则（${activeCount} 张洗牌）`,
+                    `Apply (${activeCount} Cards)`,
+                    `適用する（${activeCount}枚）`
+                  )}
                 </button>
               </div>
             </div>

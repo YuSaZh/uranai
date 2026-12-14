@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useUranai } from "@/context/UranaiProvider";
 import { getCardById } from "@/data/tarot-cards";
+import { localizeSpread, tr } from "@/lib/i18n";
 import { getLocalDateKey } from "@/lib/storage";
 import { soundEngine } from "@/lib/sound";
 import { CardInspectorModal } from "@/components/tarot/CardInspectorModal";
@@ -55,8 +56,16 @@ function toDrawnCards(cards: TablePlacedCard[]): DrawnCard[] {
 
 export default function VirtualTablePage() {
   const router = useRouter();
-  const { prefs, theme, deck, addReading, updateReading, setDeckId, updateDeckPool } =
-    useUranai();
+  const {
+    locale,
+    prefs,
+    theme,
+    deck,
+    addReading,
+    updateReading,
+    setDeckId,
+    updateDeckPool,
+  } = useUranai();
 
   const [spreadId, setSpreadId] = useState<TableSpreadId>("free");
   const [category, setCategory] = useState<ReadingCategoryId>("general");
@@ -230,7 +239,10 @@ export default function VirtualTablePage() {
         return;
       }
       if ("card" in input) {
-        setInspectTarget({ card: input.card, reversed: input.reversed });
+        setInspectTarget({
+          card: getCardById(input.card.id) ?? input.card,
+          reversed: input.reversed,
+        });
         return;
       }
       if ("cardId" in input) {
@@ -240,7 +252,10 @@ export default function VirtualTablePage() {
         }
         return;
       }
-      setInspectTarget({ card: input, reversed: Boolean(reversedArg) });
+      setInspectTarget({
+        card: getCardById(input.id) ?? input,
+        reversed: Boolean(reversedArg),
+      });
     },
     []
   );
@@ -250,7 +265,9 @@ export default function VirtualTablePage() {
       if (placedCards.length === 0) return null;
 
       const drawn = toDrawnCards(placedCards);
-      const effectiveQuestion = question.trim() || "虚拟桌面占卜";
+      const effectiveQuestion =
+        question.trim() ||
+        tr(locale, "虚拟桌面占卜", "Virtual Tabletop Reading", "バーチャルテーブル占い");
       const recordSpreadId = resolveRecordSpreadId(spreadId, drawn.length);
       const nextAiText =
         overrideAiText !== undefined ? overrideAiText : aiInterpretation;
@@ -296,6 +313,7 @@ export default function VirtualTablePage() {
       aiInterpretation,
       category,
       deck.id,
+      locale,
       placedCards,
       question,
       spreadId,
@@ -397,7 +415,9 @@ export default function VirtualTablePage() {
   }, [prefs.soundEnabled, router]);
 
   const activeSpreadMeta =
-    spreadId === "free" ? null : getSpreadById(spreadId);
+    spreadId === "free"
+      ? null
+      : localizeSpread(getSpreadById(spreadId), locale);
 
   return (
     <div className="relative h-[100dvh] w-[100dvw] overflow-hidden">
@@ -432,7 +452,10 @@ export default function VirtualTablePage() {
         open={deckPoolOpen}
         value={prefs.deckPool}
         minRequiredCards={activeSpreadMeta?.cardCount ?? 1}
-        spreadLabel={activeSpreadMeta?.nameZh ?? "自由排布"}
+        spreadLabel={
+          activeSpreadMeta?.nameZh ??
+          tr(locale, "自由排布", "Free Layout", "フリー配置")
+        }
         soundEnabled={prefs.soundEnabled}
         onApply={handleApplyDeckPool}
         onClose={handleCloseDeckPoolModal}

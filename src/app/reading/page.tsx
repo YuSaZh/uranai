@@ -31,7 +31,17 @@ import {
   getSpreadById,
 } from "@/data/spreads";
 import { TAROT_CARDS, getCardById } from "@/data/tarot-cards";
-import { getDeckPoolShortLabel, getPoolCardIds } from "@/lib/deck-pool";
+import { getPoolCardIds } from "@/lib/deck-pool";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  getDeckPoolSummary,
+  localizeCard,
+  localizeCategory,
+  localizeDifficulty,
+  localizeSpread,
+  tr,
+} from "@/lib/i18n";
 import { getLocalDateKey } from "@/lib/storage";
 import { soundEngine } from "@/lib/sound";
 import { ShuffleAndDrawRitual } from "@/components/tarot/ShuffleAndDrawRitual";
@@ -44,6 +54,7 @@ import {
 } from "@/components/reading/AiInterpretationPanel";
 import type {
   DrawnCard,
+  Locale,
   ReadingCategoryId,
   ReadingRecord,
   SpreadDefinition,
@@ -53,52 +64,46 @@ import type {
 
 type StepNumber = 1 | 2 | 3 | 4;
 
-const STEP_LABELS: Array<{ num: StepNumber; label: string }> = [
-  { num: 1, label: "提问" },
-  { num: 2, label: "选阵" },
-  { num: 3, label: "抽牌" },
-  { num: 4, label: "解牌" },
-];
-
 function getDomainInterpretation(
   card: TarotCard,
   reversed: boolean,
-  category: ReadingCategoryId
+  category: ReadingCategoryId,
+  locale: Locale
 ): { label: string; text: string; Icon: typeof Sparkles } {
   switch (category) {
     case "love":
       return {
-        label: "情感羁绊详释",
+        label: tr(locale, "情感羁绊详释", "Love & Relationships", "恋愛・人間関係の解釈"),
         text: reversed ? card.loveReversed : card.loveUpright,
         Icon: Heart,
       };
     case "career":
       return {
-        label: "事业前程详释",
+        label: tr(locale, "事业前程详释", "Career & Path", "仕事・キャリアの解釈"),
         text: reversed ? card.careerReversed : card.careerUpright,
         Icon: Briefcase,
       };
     case "study":
       return {
-        label: "学业进阶与成长指引",
+        label: tr(locale, "学业进阶与成长指引", "Study & Growth", "学業・成長の指針"),
         text: reversed ? card.careerReversed : card.careerUpright,
         Icon: BookOpen,
       };
     case "wealth":
       return {
-        label: "财富丰盛详释",
+        label: tr(locale, "财富丰盛详释", "Wealth & Abundance", "金運・豊かさの解釈"),
         text: reversed ? card.wealthReversed : card.wealthUpright,
         Icon: Coins,
       };
     case "decision":
       return {
-        label: "抉择破局视角",
+        label: tr(locale, "抉择破局视角", "Decision Perspective", "決断・選択の視点"),
         text: reversed ? card.adviceReversed : card.adviceUpright,
         Icon: Compass,
       };
     default:
       return {
-        label: "综合运势启示",
+        label: tr(locale, "综合运势启示", "General Insight", "総合運の啓示"),
         text: reversed ? card.adviceReversed : card.adviceUpright,
         Icon: Sparkles,
       };
@@ -132,6 +137,7 @@ function SpreadMiniDiagram({ spread }: { spread: SpreadDefinition }) {
 
 export default function ReadingPage() {
   const {
+    locale,
     prefs,
     theme,
     deck,
@@ -169,26 +175,55 @@ export default function ReadingPage() {
     };
   }, []);
 
-  const activeCategory = useMemo(
-    () => getCategoryById(categoryId),
-    [categoryId]
+  const stepLabels = useMemo<Array<{ num: StepNumber; label: string }>>(
+    () => [
+      { num: 1, label: tr(locale, "提问", "Question", "問い") },
+      { num: 2, label: tr(locale, "选阵", "Spread", "展開法") },
+      { num: 3, label: tr(locale, "抽牌", "Draw", "ドロー") },
+      { num: 4, label: tr(locale, "解牌", "Reading", "鑑定") },
+    ],
+    [locale]
   );
-  const activeSpread = useMemo(() => getSpreadById(spreadId), [spreadId]);
+
+  const localizedCategories = useMemo(
+    () => READING_CATEGORIES.map((cat) => localizeCategory(cat, locale)),
+    [locale]
+  );
+  const localizedSpreads = useMemo(
+    () => SPREADS.map((spread) => localizeSpread(spread, locale)),
+    [locale]
+  );
+  const activeCategory = useMemo(
+    () => localizeCategory(getCategoryById(categoryId), locale),
+    [categoryId, locale]
+  );
+  const activeSpread = useMemo(
+    () => localizeSpread(getSpreadById(spreadId), locale),
+    [locale, spreadId]
+  );
 
   const activePoolCardIds = useMemo(
     () => getPoolCardIds(prefs.deckPool, TAROT_CARDS),
     [prefs.deckPool]
   );
   const poolShortLabel = useMemo(
-    () => getDeckPoolShortLabel(prefs.deckPool, activePoolCardIds.length),
-    [activePoolCardIds.length, prefs.deckPool]
+    () => getDeckPoolSummary(prefs.deckPool, locale).shortLabel,
+    [locale, prefs.deckPool]
   );
   const poolTooSmallForSpread = activePoolCardIds.length < activeSpread.cardCount;
 
   const effectiveQuestion = useMemo(() => {
     const trimmed = question.trim();
-    return trimmed || `关于「${activeCategory.nameZh}」的${activeSpread.nameZh}启示`;
-  }, [activeCategory.nameZh, activeSpread.nameZh, question]);
+    return (
+      trimmed ||
+      tr(
+        locale,
+        `关于「${activeCategory.nameZh}」的${activeSpread.nameZh}启示`,
+        `${activeSpread.nameZh} guidance for ${activeCategory.nameZh}`,
+        `「${activeCategory.nameZh}」に関する${activeSpread.nameZh}の啓示`
+      )
+    );
+  }, [activeCategory.nameZh, activeSpread.nameZh, locale, question]);
 
   const revealedCount = useMemo(
     () => drawnCards.filter((c) => c.revealed).length,
@@ -334,14 +369,15 @@ export default function ReadingPage() {
   // Build AI reading card payload once drawn
   const aiCardsPayload = useMemo<AiReadingCardInput[]>(() => {
     return drawnCards.flatMap((dc): AiReadingCardInput[] => {
-      const card = getCardById(dc.cardId);
+      const rawCard = getCardById(dc.cardId);
       const slot = activeSpread.slots[dc.slotIndex];
-      if (!card || !slot) return [];
+      if (!rawCard || !slot) return [];
+      const card = localizeCard(rawCard, locale);
       return [
         {
           slotLabel: `${dc.slotIndex + 1}. ${slot.labelZh}`,
           slotDescription: slot.description,
-          nameZh: card.nameZh,
+          nameZh: getCardDisplayName(rawCard, locale),
           nameEn: card.nameEn,
           reversed: dc.reversed,
           keywords: dc.reversed ? card.keywordsReversed : card.keywordsUpright,
@@ -349,10 +385,14 @@ export default function ReadingPage() {
         },
       ];
     });
-  }, [activeSpread.slots, drawnCards]);
+  }, [activeSpread.slots, drawnCards, locale]);
 
   const activeDrawn = drawnCards[activeSlotIndex];
-  const activeCard = activeDrawn ? getCardById(activeDrawn.cardId) : undefined;
+  const rawActiveCard = activeDrawn ? getCardById(activeDrawn.cardId) : undefined;
+  const activeCard = useMemo(
+    () => (rawActiveCard ? localizeCard(rawActiveCard, locale) : undefined),
+    [locale, rawActiveCard]
+  );
   const activeSlot = activeSpread.slots[activeSlotIndex];
 
   const renderSpreadTableCard = (
@@ -363,8 +403,9 @@ export default function ReadingPage() {
     const dc = drawnCards[slotIndex];
     const slot = activeSpread.slots[slotIndex];
     if (!dc || !slot) return null;
-    const card = getCardById(dc.cardId);
-    if (!card) return null;
+    const rawCard = getCardById(dc.cardId);
+    if (!rawCard) return null;
+    const card = localizeCard(rawCard, locale);
 
     const isFocused = activeSlotIndex === slotIndex;
 
@@ -385,6 +426,7 @@ export default function ReadingPage() {
           gyroEnabled={false}
           soundEnabled={prefs.soundEnabled}
           glowActive={isFocused || !dc.revealed}
+          locale={locale}
           onClick={() => handleCardInteract(slotIndex)}
         />
         <button
@@ -409,46 +451,68 @@ export default function ReadingPage() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="font-display text-xs tracking-[0.26em] text-[var(--accent)] uppercase">
-              Custom Spread Reading
+              {tr(
+                locale,
+                "Custom Spread Reading",
+                "Guided Tarot Reading",
+                "Custom Spread Reading"
+              )}
             </p>
             <h1 className="font-display mt-0.5 text-2xl font-semibold tracking-wide text-[var(--text-primary)] sm:text-3xl">
-              定制问题牌阵占卜
+              {tr(
+                locale,
+                "定制问题牌阵占卜",
+                "Custom Spread Reading",
+                "カスタムスプレッド占い"
+              )}
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/assist"
               onClick={() => soundEngine.playHoverTick(prefs.soundEnabled)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-3.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] backdrop-blur-md transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] active:scale-95"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-3.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] backdrop-blur-md transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] active:scale-95"
             >
               <ScanSearch className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>实体牌辅助</span>
+              <span>
+                {tr(locale, "实体牌辅助", "Physical Assist", "リアルカード補助")}
+              </span>
             </Link>
             <Link
               href="/table"
               onClick={() => soundEngine.playHoverTick(prefs.soundEnabled)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--bg-surface)]/75 px-3.5 py-1.5 text-xs font-medium text-[var(--accent-strong)] backdrop-blur-md transition hover:bg-[var(--accent-soft)] hover:brightness-110 active:scale-95"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--bg-surface)]/75 px-3.5 py-1.5 text-xs font-medium text-[var(--accent-strong)] backdrop-blur-md transition hover:bg-[var(--accent-soft)] hover:brightness-110 active:scale-95"
             >
               <Tablet className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>切换虚拟桌面模式 (iPad)</span>
+              <span>
+                {tr(
+                  locale,
+                  "切换虚拟桌面模式 (iPad)",
+                  "Virtual Tabletop",
+                  "バーチャルテーブル"
+                )}
+              </span>
             </Link>
             {step === 4 && (
               <button
                 type="button"
                 onClick={handleStartNewReading}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                开启新的占卜
+                {tr(locale, "开启新的占卜", "New Reading", "新しい占いへ")}
               </button>
             )}
           </div>
         </div>
 
         {/* 4-Step Progress Stepper */}
-        <nav aria-label="占卜进度" className="uranai-glass rounded-2xl px-3 py-2.5 sm:px-5">
+        <nav
+          aria-label={tr(locale, "占卜进度", "Reading progress", "占いの進行状況")}
+          className="uranai-glass rounded-2xl px-3 py-2.5 sm:px-5"
+        >
           <ol className="flex items-center justify-between gap-1 sm:gap-2">
-            {STEP_LABELS.map((item, idx) => {
+            {stepLabels.map((item, idx) => {
               const isCurrent = step === item.num;
               const isDone = step > item.num;
               const canJumpBack =
@@ -468,12 +532,12 @@ export default function ReadingPage() {
                           setStep(item.num);
                         }
                       }}
-                      className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium transition ${
+                      className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-1.5 py-1 text-xs font-medium transition sm:px-2 ${
                         canJumpBack ? "cursor-pointer hover:opacity-90" : "cursor-default"
                       }`}
                     >
                       <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold transition ${
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold transition ${
                           isCurrent
                             ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)] shadow-[0_0_16px_var(--cloth-glow)]"
                             : isDone
@@ -496,7 +560,7 @@ export default function ReadingPage() {
                       </span>
                     </button>
                   </li>
-                  {idx < STEP_LABELS.length - 1 && (
+                  {idx < stepLabels.length - 1 && (
                     <li
                       aria-hidden="true"
                       className={`h-[1px] flex-1 transition-colors ${
@@ -531,15 +595,17 @@ export default function ReadingPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
-                  选择占卜领域
+                  {tr(locale, "选择占卜领域", "Choose a Reading Theme", "相談テーマを選択")}
                 </h2>
-                <span className="text-xs text-[var(--text-muted)]">
-                  {activeCategory.nameEn}
-                </span>
+                {locale !== "en" && (
+                  <span className="text-xs text-[var(--text-muted)]">
+                    {activeCategory.nameEn}
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                {READING_CATEGORIES.map((cat) => {
+                {localizedCategories.map((cat) => {
                   const active = cat.id === categoryId;
                   return (
                     <button
@@ -556,12 +622,14 @@ export default function ReadingPage() {
                         {cat.icon}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[var(--text-primary)]">
+                        <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
                           {cat.nameZh}
                         </div>
-                        <div className="truncate text-[10px] text-[var(--text-muted)]">
-                          {cat.nameEn}
-                        </div>
+                        {locale !== "en" && (
+                          <div className="truncate text-[10px] text-[var(--text-muted)]">
+                            {cat.nameEn}
+                          </div>
+                        )}
                       </div>
                     </button>
                   );
@@ -576,7 +644,12 @@ export default function ReadingPage() {
                   htmlFor="reading-question"
                   className="font-display text-base font-semibold text-[var(--text-primary)]"
                 >
-                  默念并写下你的问题
+                  {tr(
+                    locale,
+                    "默念并写下你的问题",
+                    "Focus and Write Your Question",
+                    "問いを心に念じて入力してください"
+                  )}
                 </label>
                 <span className="text-[11px] text-[var(--text-muted)]">
                   {question.length} / 200
@@ -589,7 +662,12 @@ export default function ReadingPage() {
                 maxLength={200}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder={`例如：${activeCategory.sampleQuestions[0]}`}
+                placeholder={tr(
+                  locale,
+                  `例如：${activeCategory.sampleQuestions[0]}`,
+                  `e.g. ${activeCategory.sampleQuestions[0]}`,
+                  `例：${activeCategory.sampleQuestions[0]}`
+                )}
                 className="w-full resize-none rounded-2xl border border-[var(--border-accent)] bg-[var(--bg-base)]/65 px-4 py-3.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-inner focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/40 focus:outline-none"
               />
             </div>
@@ -597,7 +675,12 @@ export default function ReadingPage() {
             {/* Clickable Sample Questions */}
             <div className="space-y-2">
               <p className="text-xs font-medium text-[var(--text-muted)]">
-                ✦ 灵感参考问题（轻触直接填入）
+                {tr(
+                  locale,
+                  "✦ 灵感参考问题（轻触直接填入）",
+                  "✦ Sample Prompts (Tap to fill)",
+                  "✦ 質問の例（タップして入力）"
+                )}
               </p>
               <div className="flex flex-wrap gap-2">
                 {activeCategory.sampleQuestions.map((sample) => (
@@ -629,7 +712,12 @@ export default function ReadingPage() {
                 }}
                 className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-[0_8px_28px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
               >
-                下一步：选择牌阵
+                {tr(
+                  locale,
+                  "下一步：选择牌阵",
+                  "Next: Choose Spread",
+                  "次へ：スプレッド選択"
+                )}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
@@ -650,8 +738,8 @@ export default function ReadingPage() {
           >
             {/* Question Preview Pill */}
             <div className="uranai-glass flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 font-medium text-[var(--accent-strong)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 font-medium text-[var(--accent-strong)]">
                   {activeCategory.icon} {activeCategory.nameZh}
                 </span>
                 <span className="text-[var(--text-primary)]">
@@ -661,15 +749,15 @@ export default function ReadingPage() {
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="text-[var(--accent)] hover:underline"
+                className="whitespace-nowrap text-[var(--accent)] hover:underline"
               >
-                修改问题
+                {tr(locale, "修改问题", "Edit Question", "問いを編集")}
               </button>
             </div>
 
             {/* 6 Spread Cards */}
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-              {SPREADS.map((spread) => {
+              {localizedSpreads.map((spread) => {
                 const isSelected = spread.id === spreadId;
                 const isRecommended = spread.recommendedFor.includes(categoryId);
 
@@ -695,17 +783,27 @@ export default function ReadingPage() {
                           <h3 className="font-display text-base font-semibold text-[var(--text-primary)]">
                             {spread.nameZh}
                           </h3>
-                          <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
-                            {spread.cardCount} 张
+                          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-strong)]">
+                            {tr(
+                              locale,
+                              `${spread.cardCount} 张`,
+                              `${spread.cardCount} ${spread.cardCount === 1 ? "Card" : "Cards"}`,
+                              `${spread.cardCount}枚`
+                            )}
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
                           <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-muted)]">
-                            {spread.difficulty}
+                            {localizeDifficulty(spread.difficulty, locale)}
                           </span>
                           {isRecommended && (
                             <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent)]/15 px-2 py-0.5 font-medium text-[var(--accent-strong)]">
-                              ✦ 契合{activeCategory.nameZh}
+                              {tr(
+                                locale,
+                                `✦ 契合${activeCategory.nameZh}`,
+                                `✦ Best for ${activeCategory.nameZh}`,
+                                `✦ ${activeCategory.nameZh}におすすめ`
+                              )}
                             </span>
                           )}
                         </div>
@@ -726,7 +824,12 @@ export default function ReadingPage() {
                       ))}
                       {spread.slots.length > 4 && (
                         <span className="rounded-md bg-[var(--bg-surface)]/70 px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
-                          +{spread.slots.length - 4} 牌位
+                          {tr(
+                            locale,
+                            `+${spread.slots.length - 4} 牌位`,
+                            `+${spread.slots.length - 4} more`,
+                            `他+${spread.slots.length - 4}位`
+                          )}
                         </span>
                       )}
                     </div>
@@ -740,18 +843,28 @@ export default function ReadingPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                   <Filter className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  洗牌牌池规则
+                  {tr(locale, "洗牌牌池规则", "Deck Pool Rules", "使用デッキ範囲")}
                 </span>
-                <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--accent-strong)]">
+                <span className="whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--accent-strong)]">
                   {poolShortLabel}
                 </span>
                 {poolTooSmallForSpread ? (
                   <span className="text-amber-300">
-                    当前牌池少于该牌阵所需的 {activeSpread.cardCount} 张，请扩充牌池
+                    {tr(
+                      locale,
+                      `当前牌池少于该牌阵所需的 ${activeSpread.cardCount} 张，请扩充牌池`,
+                      `Pool has fewer than the ${activeSpread.cardCount} cards needed for this spread. Please expand it.`,
+                      `現在のデッキ枚数がスプレッド必要枚数（${activeSpread.cardCount}枚）を下回っています。`
+                    )}
                   </span>
                 ) : (
                   <span className="text-[var(--text-muted)]">
-                    支持仅大阿卡纳、仅小牌、花色筛选或单张剔除
+                    {tr(
+                      locale,
+                      "支持仅大阿卡纳、仅小牌、花色筛选或单张剔除",
+                      "Supports Major-only, Minor-only, suit filters & individual exclusions",
+                      "大アルカナのみ・小アルカナのみ・スート絞込・個別除外に対応"
+                    )}
                   </span>
                 )}
               </div>
@@ -761,10 +874,10 @@ export default function ReadingPage() {
                   soundEngine.playHoverTick(prefs.soundEnabled);
                   setDeckPoolOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
               >
                 <Filter className="h-3.5 w-3.5" />
-                自定义洗牌规则
+                {tr(locale, "自定义洗牌规则", "Customize Pool", "ルールを設定")}
               </button>
             </div>
 
@@ -773,10 +886,10 @@ export default function ReadingPage() {
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-glass)] px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] backdrop-blur-md transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-glass)] px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)] backdrop-blur-md transition hover:border-[var(--border-accent)] hover:text-[var(--text-primary)]"
               >
                 <ArrowLeft className="h-4 w-4" />
-                返回提问
+                {tr(locale, "返回提问", "Back", "問いに戻る")}
               </button>
 
               <button
@@ -786,10 +899,15 @@ export default function ReadingPage() {
                   soundEngine.playShuffle(prefs.soundEnabled);
                   setStep(3);
                 }}
-                className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-[0_8px_28px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-45"
+                className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-[0_8px_28px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95 disabled:opacity-45"
               >
-                <Layers className="h-4 w-4" />
-                进入洗牌与抽牌（{activeSpread.cardCount} 张）
+                <Layers className="h-4 w-4 shrink-0" />
+                {tr(
+                  locale,
+                  `进入洗牌与抽牌（${activeSpread.cardCount} 张）`,
+                  `Shuffle & Draw (${activeSpread.cardCount})`,
+                  `シャッフル・ドローへ（${activeSpread.cardCount}枚）`
+                )}
               </button>
             </div>
           </motion.section>
@@ -809,8 +927,14 @@ export default function ReadingPage() {
           >
             <div className="uranai-glass flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 font-medium text-[var(--accent-strong)]">
-                  {activeSpread.nameZh} · {activeSpread.cardCount} 张
+                <span className="whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5 py-0.5 font-medium text-[var(--accent-strong)]">
+                  {activeSpread.nameZh} ·{" "}
+                  {tr(
+                    locale,
+                    `${activeSpread.cardCount} 张`,
+                    `${activeSpread.cardCount} ${activeSpread.cardCount === 1 ? "Card" : "Cards"}`,
+                    `${activeSpread.cardCount}枚`
+                  )}
                 </span>
                 <span className="text-[var(--text-primary)]">
                   {effectiveQuestion}
@@ -822,7 +946,7 @@ export default function ReadingPage() {
                   soundEngine.playHoverTick(prefs.soundEnabled);
                   setDeckPoolOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-3 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--accent-strong)]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-3 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:text-[var(--accent-strong)]"
               >
                 <Filter className="h-3 w-3 text-[var(--accent)]" />
                 <span>{poolShortLabel}</span>
@@ -872,7 +996,12 @@ export default function ReadingPage() {
                       {activeCategory.icon} {activeCategory.nameZh}
                     </span>
                     <span className="text-[var(--text-muted)]">
-                      已揭晓 {revealedCount} / {drawnCards.length} 张
+                      {tr(
+                        locale,
+                        `已揭晓 ${revealedCount} / ${drawnCards.length} 张`,
+                        `Revealed ${revealedCount} / ${drawnCards.length}`,
+                        `展開済み ${revealedCount} / ${drawnCards.length}枚`
+                      )}
                     </span>
                   </div>
                   <h2 className="font-display text-base font-semibold text-[var(--text-primary)] sm:text-lg">
@@ -886,26 +1015,26 @@ export default function ReadingPage() {
                       <button
                         type="button"
                         onClick={() => setLargeSpreadView("spatial")}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition ${
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 transition ${
                           largeSpreadView === "spatial"
                             ? "bg-[var(--accent)] font-semibold text-[var(--accent-contrast)]"
                             : "text-[var(--text-secondary)]"
                         }`}
                       >
                         <LayoutGrid className="h-3 w-3" />
-                        总览
+                        {tr(locale, "总览", "Overview", "全体図")}
                       </button>
                       <button
                         type="button"
                         onClick={() => setLargeSpreadView("focus")}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition ${
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 transition ${
                           largeSpreadView === "focus"
                             ? "bg-[var(--accent)] font-semibold text-[var(--accent-contrast)]"
                             : "text-[var(--text-secondary)]"
                         }`}
                       >
                         <GalleryHorizontalEnd className="h-3 w-3" />
-                        聚焦
+                        {tr(locale, "聚焦", "Focus", "フォーカス")}
                       </button>
                     </div>
                   )}
@@ -914,10 +1043,10 @@ export default function ReadingPage() {
                     <button
                       type="button"
                       onClick={handleRevealAll}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      一键展开全部牌面
+                      {tr(locale, "一键展开全部牌面", "Reveal All Cards", "すべてめくる")}
                     </button>
                   )}
                 </div>
@@ -926,8 +1055,18 @@ export default function ReadingPage() {
               {/* Instruction cue */}
               <p className="mb-4 text-center text-xs text-[var(--text-muted)]">
                 {allRevealed
-                  ? "轻触任意牌面开启 3D 追光鉴赏，或切换下方牌位细读解析"
-                  : "轻触每一张背面牌依次翻开，感受牌阵能量的层层显化"}
+                  ? tr(
+                      locale,
+                      "轻触任意牌面开启 3D 追光鉴赏，或切换下方牌位细读解析",
+                      "Tap any card for 3D inspection, or select a position below to read its meaning",
+                      "カードをタップして3D鑑賞、または下のポジションから詳細な意味を確認"
+                    )
+                  : tr(
+                      locale,
+                      "轻触每一张背面牌依次翻开，感受牌阵能量的层层显化",
+                      "Tap each face-down card to reveal the spread one layer at a time",
+                      "伏せられたカードを1枚ずつタップして展開してください"
+                    )}
               </p>
 
               {/* Responsive Spatial Spread Arrangements */}
@@ -998,7 +1137,7 @@ export default function ReadingPage() {
                       {/* Left: 6-card Cross Core */}
                       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/45 p-3">
                         <div className="mb-2.5 text-center text-[10px] tracking-[0.2em] text-[var(--accent)] uppercase">
-                          十字核心 · 1–6
+                          {tr(locale, "十字核心 · 1–6", "Cross Core · 1–6", "十字コア · 1–6")}
                         </div>
                         <div className="grid grid-cols-3 place-items-center gap-x-1.5 gap-y-3">
                           <div />
@@ -1023,7 +1162,7 @@ export default function ReadingPage() {
                       {/* Right: 4-card Staff Column (10 down to 7) */}
                       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/45 p-3">
                         <div className="mb-2.5 text-center text-[10px] tracking-[0.2em] text-[var(--accent)] uppercase">
-                          命运权杖 · 7–10
+                          {tr(locale, "命运权杖 · 7–10", "Staff of Fate · 7–10", "運命の杖 · 7–10")}
                         </div>
                         <div className="grid grid-cols-2 place-items-center gap-3 md:grid-cols-1">
                           <div>{renderSpreadTableCard(9, "xs")}</div>
@@ -1052,10 +1191,20 @@ export default function ReadingPage() {
               <div className="mb-4 flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)]">
-                    基础牌义逐位解析
+                    {tr(
+                      locale,
+                      "基础牌义逐位解析",
+                      "Position-by-Position Meanings",
+                      "ポジション別カード解説"
+                    )}
                   </h3>
                   <p className="text-xs text-[var(--text-muted)]">
-                    切换牌位查阅对应正逆位含义、{activeCategory.nameZh}专解与行动建议
+                    {tr(
+                      locale,
+                      `切换牌位查阅对应正逆位含义、${activeCategory.nameZh}专解与行动建议`,
+                      `Switch positions to inspect meanings, ${activeCategory.nameZh} insight & guidance`,
+                      `ポジションを切り替えて正逆位置の意味・${activeCategory.nameZh}の視点・助言を確認`
+                    )}
                   </p>
                 </div>
               </div>
@@ -1097,12 +1246,17 @@ export default function ReadingPage() {
               </div>
 
               {/* Active Slot Interpretation Card */}
-              {activeSlot && activeDrawn && activeCard && (
+              {activeSlot && activeDrawn && activeCard && rawActiveCard && (
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-4 sm:p-5">
                   <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
                     <div>
-                      <span className="font-display text-xs tracking-[0.18em] text-[var(--accent)] uppercase">
-                        牌位 {activeSlot.index + 1} · {activeSlot.labelZh} ({activeSlot.labelEn})
+                      <span className="font-display text-xs tracking-[0.16em] text-[var(--accent)] uppercase">
+                        {tr(
+                          locale,
+                          `牌位 ${activeSlot.index + 1} · ${activeSlot.labelZh}${activeSlot.labelEn ? ` (${activeSlot.labelEn})` : ""}`,
+                          `Position ${activeSlot.index + 1} · ${activeSlot.labelZh}`,
+                          `位置 ${activeSlot.index + 1} · ${activeSlot.labelZh}${activeSlot.labelEn ? ` (${activeSlot.labelEn})` : ""}`
+                        )}
                       </span>
                       <p className="mt-1 text-xs text-[var(--text-secondary)]">
                         {activeSlot.description}
@@ -1114,14 +1268,14 @@ export default function ReadingPage() {
                         type="button"
                         onClick={() =>
                           setInspectTarget({
-                            card: activeCard,
+                            card: rawActiveCard,
                             reversed: activeDrawn.reversed,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-medium text-[var(--accent-strong)] transition hover:brightness-110"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-medium text-[var(--accent-strong)] transition hover:brightness-110"
                       >
                         <Eye className="h-3.5 w-3.5" />
-                        3D 鉴赏此牌
+                        {tr(locale, "3D 鉴赏此牌", "Inspect in 3D", "3Dで鑑賞")}
                       </button>
                     )}
                   </div>
@@ -1129,7 +1283,12 @@ export default function ReadingPage() {
                   {!activeDrawn.revealed ? (
                     <div className="flex flex-col items-center py-6 text-center">
                       <p className="text-sm text-[var(--text-secondary)]">
-                        此牌位尚未揭晓，轻触翻开查看牌面启示。
+                        {tr(
+                          locale,
+                          "此牌位尚未揭晓，轻触翻开查看牌面启示。",
+                          "This position is still face-down. Tap below to reveal its message.",
+                          "このカードはまだ伏せられています。タップして開きましょう。"
+                        )}
                       </p>
                       <button
                         type="button"
@@ -1137,7 +1296,12 @@ export default function ReadingPage() {
                         className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition hover:brightness-110 active:scale-95"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
-                        翻开「{activeSlot.labelZh}」
+                        {tr(
+                          locale,
+                          `翻开「${activeSlot.labelZh}」`,
+                          `Reveal "${activeSlot.labelZh}"`,
+                          `「${activeSlot.labelZh}」をめくる`
+                        )}
                       </button>
                     </div>
                   ) : (
@@ -1155,7 +1319,8 @@ export default function ReadingPage() {
                       const domain = getDomainInterpretation(
                         activeCard,
                         isRev,
-                        categoryId
+                        categoryId,
+                        locale
                       );
                       const DomainIcon = domain.Icon;
 
@@ -1164,19 +1329,21 @@ export default function ReadingPage() {
                           {/* Card Header */}
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="font-display text-xl font-semibold text-[var(--text-primary)]">
-                              {activeCard.nameZh}
+                              {getCardDisplayName(rawActiveCard, locale)}
                             </h4>
                             <span className="text-xs text-[var(--text-muted)]">
-                              {activeCard.nameEn}
+                              {getCardSecondaryName(rawActiveCard, locale)}
                             </span>
                             <span
-                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                                 isRev
                                   ? "border-rose-400/45 bg-rose-500/15 text-rose-300"
                                   : "border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                               }`}
                             >
-                              {isRev ? "逆位 · Reversed" : "正位 · Upright"}
+                              {isRev
+                                ? tr(locale, "逆位 · Reversed", "Reversed", "逆位置")
+                                : tr(locale, "正位 · Upright", "Upright", "正位置")}
                             </span>
                           </div>
 
@@ -1212,7 +1379,7 @@ export default function ReadingPage() {
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)]/45 p-3.5">
                               <div className="text-[11px] font-semibold tracking-wider text-[var(--accent)]">
-                                ✦ 行动指引
+                                {tr(locale, "✦ 行动指引", "✦ Action Guidance", "✦ 行動の指針")}
                               </div>
                               <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                                 {advice}
@@ -1222,10 +1389,12 @@ export default function ReadingPage() {
                             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)]/45 p-3.5">
                               <div className="flex items-center gap-1 text-[11px] font-semibold tracking-wider text-[var(--accent)]">
                                 <Quote className="h-3 w-3" />
-                                心灵肯定语
+                                {tr(locale, "心灵肯定语", "Affirmation", "アファメーション")}
                               </div>
                               <p className="font-display mt-1.5 text-xs leading-relaxed text-[var(--text-primary)] italic">
-                                「{activeCard.affirmation}」
+                                {locale === "en"
+                                  ? `“${activeCard.affirmation}”`
+                                  : `「${activeCard.affirmation}」`}
                               </p>
                             </div>
                           </div>
@@ -1244,12 +1413,22 @@ export default function ReadingPage() {
               mode="spread"
               question={effectiveQuestion}
               category={activeCategory.nameZh}
-              spreadName={`${activeSpread.nameZh}（${activeSpread.cardCount} 张）`}
+              spreadName={tr(
+                locale,
+                `${activeSpread.nameZh}（${activeSpread.cardCount} 张）`,
+                `${activeSpread.nameZh} (${activeSpread.cardCount} ${activeSpread.cardCount === 1 ? "Card" : "Cards"})`,
+                `${activeSpread.nameZh}（${activeSpread.cardCount}枚）`
+              )}
               cards={aiCardsPayload}
               initialInterpretation={savedAiText}
               customAi={aiConfig}
               disabled={!allRevealed}
-              disabledHint="翻开全部牌面后即可开启 AI 综合推理解读（可点击上方「一键展开全部牌面」）"
+              disabledHint={tr(
+                locale,
+                "翻开全部牌面后即可开启 AI 综合推理解读（可点击上方「一键展开全部牌面」）",
+                'Reveal all cards first to unlock AI synthesis (or tap "Reveal All Cards" above).',
+                "すべてのカードを開くとAI総合リーディングを開始できます（上の「すべてめくる」も利用可能）。"
+              )}
               onInterpretationComplete={(fullText) => {
                 setSavedAiText(fullText);
                 if (currentReadingId) {
@@ -1268,7 +1447,7 @@ export default function ReadingPage() {
                 className="inline-flex items-center gap-2 rounded-full border border-[var(--border-accent)] bg-[var(--bg-glass)] px-6 py-2.5 text-xs font-medium text-[var(--text-primary)] backdrop-blur-md transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] active:scale-95"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" />
-                开启新的占卜
+                {tr(locale, "开启新的占卜", "Start a New Reading", "新しい占いを始める")}
               </button>
             </div>
           </motion.section>

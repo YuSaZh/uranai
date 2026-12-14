@@ -45,6 +45,16 @@ import {
 } from "@/data/spreads";
 import { getCardById } from "@/data/tarot-cards";
 import { getCardImagePath, getCardThumbPath } from "@/data/decks";
+import { useUranai } from "@/context/UranaiProvider";
+import {
+  getCardDisplayName,
+  getCardSecondaryName,
+  localizeCard,
+  localizeCategory,
+  localizeSpread,
+  tr,
+  type Locale,
+} from "@/lib/i18n";
 import {
   AiInterpretationPanel,
   type AiReadingCardInput,
@@ -86,6 +96,9 @@ export interface AssistReadingPanelProps {
 interface ResolvedAssistCard {
   entry: AssistSelectedCard;
   card: TarotCard;
+  localizedCard: TarotCard;
+  displayName: string;
+  secondaryName: string;
   index: number;
   displaySlotLabel: string;
   slotDescription: string;
@@ -100,20 +113,60 @@ const SUIT_SYMBOLS: Record<SuitType, string> = {
   pentacles: "🜃",
 };
 
-const READING_TABS: Array<{
+function getReadingTabs(locale: Locale): Array<{
   id: AssistReadingTab;
   label: string;
   heading: string;
   Icon: typeof Sparkles;
-}> = [
-  { id: "general", label: "基础牌义", heading: "核心牌义", Icon: Sparkles },
-  { id: "love", label: "爱情", heading: "情感羁绊", Icon: Heart },
-  { id: "career", label: "事业", heading: "事业与学业", Icon: Briefcase },
-  { id: "wealth", label: "财富", heading: "财富流动", Icon: Coins },
-  { id: "advice", label: "行动指引", heading: "行动指引", Icon: Compass },
-];
+}> {
+  return [
+    {
+      id: "general",
+      label: tr(locale, "基础牌义", "Meaning", "基本解説"),
+      heading: tr(locale, "核心牌义", "Core Meaning", "コア解説"),
+      Icon: Sparkles,
+    },
+    {
+      id: "love",
+      label: tr(locale, "爱情", "Love", "恋愛"),
+      heading: tr(locale, "情感羁绊", "Love & Relationships", "恋愛・人間関係"),
+      Icon: Heart,
+    },
+    {
+      id: "career",
+      label: tr(locale, "事业", "Career", "仕事"),
+      heading: tr(locale, "事业与学业", "Career & Study", "仕事・学業"),
+      Icon: Briefcase,
+    },
+    {
+      id: "wealth",
+      label: tr(locale, "财富", "Wealth", "金運"),
+      heading: tr(locale, "财富流动", "Finances & Wealth", "金運・豊かさ"),
+      Icon: Coins,
+    },
+    {
+      id: "advice",
+      label: tr(locale, "行动指引", "Advice", "アドバイス"),
+      heading: tr(locale, "行动指引", "Actionable Guidance", "行動指針"),
+      Icon: Compass,
+    },
+  ];
+}
 
-const ELEMENT_ORDER = ["火", "水", "风", "土"] as const;
+const ELEMENT_KEYS = ["火", "水", "风", "土"] as const;
+
+function getElementLabel(el: (typeof ELEMENT_KEYS)[number], locale: Locale): string {
+  switch (el) {
+    case "火":
+      return tr(locale, "火", "Fire", "火");
+    case "水":
+      return tr(locale, "水", "Water", "水");
+    case "风":
+      return tr(locale, "风", "Air", "風");
+    case "土":
+      return tr(locale, "土", "Earth", "地");
+  }
+}
 
 const COLLAPSE_PREVIEW_LIMIT = 4;
 
@@ -156,6 +209,8 @@ function getCardDimensionText(
 
 interface AssistCardThumbProps {
   card: TarotCard;
+  displayName: string;
+  locale: Locale;
   deck: DeckDefinition;
   reversed: boolean;
   onClick: () => void;
@@ -163,6 +218,8 @@ interface AssistCardThumbProps {
 
 function AssistCardThumb({
   card,
+  displayName,
+  locale,
   deck,
   reversed,
   onClick,
@@ -178,8 +235,18 @@ function AssistCardThumb({
     <button
       type="button"
       onClick={onClick}
-      aria-label={`速查 ${card.nameZh}（${reversed ? "逆位" : "正位"}）基础牌义`}
-      title="点击快速查阅 5 维牌义"
+      aria-label={tr(
+        locale,
+        `速查 ${displayName}（${reversed ? "逆位" : "正位"}）基础牌义`,
+        `Lookup meaning for ${displayName} (${reversed ? "Reversed" : "Upright"})`,
+        `${displayName}（${reversed ? "逆位置" : "正位置"}）の基本解説を見る`
+      )}
+      title={tr(
+        locale,
+        "点击快速查阅 5 维牌义",
+        "Tap to open 5-dimension meaning",
+        "タップして5次元解説を見る"
+      )}
       className={`group/thumb relative w-[68px] shrink-0 overflow-hidden rounded-xl border border-[var(--border-accent)]/80 bg-[#100e18] shadow-[0_6px_18px_rgba(0,0,0,0.28)] transition duration-200 hover:scale-[1.03] hover:border-[var(--accent)] active:scale-[0.98] sm:w-[74px] ${deck.aspectClass}`}
     >
       {activeSrc && !imageFailed ? (
@@ -187,7 +254,7 @@ function AssistCardThumb({
         <img
           key={activeSrc}
           src={activeSrc}
-          alt={`${card.nameZh} (${card.nameEn})`}
+          alt={displayName}
           loading="lazy"
           decoding="async"
           onError={() => {
@@ -215,7 +282,7 @@ function AssistCardThumb({
               {SUIT_SYMBOLS[card.suit]}
             </span>
             <span className="font-display line-clamp-2 text-[10px] leading-tight font-semibold text-[#f7ebd2]">
-              {card.nameZh}
+              {displayName}
             </span>
           </div>
           <span className="text-[7px] text-[#d4af37]/70">✦</span>
@@ -238,7 +305,7 @@ function AssistCardThumb({
           aria-hidden="true"
           className="pointer-events-none absolute right-1 bottom-1 rounded-md border border-rose-300/50 bg-black/85 px-1 py-0.5 text-[9px] leading-none font-semibold text-rose-200"
         >
-          逆
+          {tr(locale, "逆", "R", "逆")}
         </span>
       ) : null}
     </button>
@@ -270,14 +337,28 @@ export function AssistReadingPanel({
   onAiComplete,
   onBackToPicker,
 }: AssistReadingPanelProps): React.ReactElement {
+  const { locale } = useUranai();
+
+  const localizedSpreads = useMemo(
+    () => SPREADS.map((s) => localizeSpread(s, locale)),
+    [locale]
+  );
+  const localizedCategories = useMemo(
+    () => READING_CATEGORIES.map((c) => localizeCategory(c, locale)),
+    [locale]
+  );
   const activeSpread = useMemo(
-    () => (spreadId === "free" ? null : getSpreadById(spreadId)),
-    [spreadId]
+    () =>
+      spreadId === "free"
+        ? null
+        : localizeSpread(getSpreadById(spreadId), locale),
+    [locale, spreadId]
   );
   const activeCategory = useMemo(
-    () => getCategoryById(categoryId),
-    [categoryId]
+    () => localizeCategory(getCategoryById(categoryId), locale),
+    [categoryId, locale]
   );
+  const readingTabs = useMemo(() => getReadingTabs(locale), [locale]);
 
   // Derived reading tab: auto-syncs when categoryId changes while respecting manual overrides
   const [manualTabOverride, setManualTabOverride] = useState<{
@@ -324,6 +405,9 @@ export function AssistReadingPanel({
     return selectedCards.flatMap((entry, index): ResolvedAssistCard[] => {
       const card = getCardById(entry.cardId);
       if (!card) return [];
+      const localizedCard = localizeCard(card, locale);
+      const displayName = getCardDisplayName(card, locale);
+      const secondaryName = getCardSecondaryName(card, locale);
 
       if (activeSpread) {
         const slot = activeSpread.slots[index];
@@ -332,6 +416,9 @@ export function AssistReadingPanel({
             {
               entry,
               card,
+              localizedCard,
+              displayName,
+              secondaryName,
               index,
               displaySlotLabel: `${slot.index + 1}. ${slot.labelZh}`,
               slotDescription: slot.description,
@@ -344,9 +431,22 @@ export function AssistReadingPanel({
           {
             entry,
             card,
+            localizedCard,
+            displayName,
+            secondaryName,
             index,
-            displaySlotLabel: `补牌 #${extraNumber}`,
-            slotDescription: `超出「${activeSpread.nameZh}」主牌阵的补充指示牌`,
+            displaySlotLabel: tr(
+              locale,
+              `补牌 #${extraNumber}`,
+              `Bonus #${extraNumber}`,
+              `補足 #${extraNumber}`
+            ),
+            slotDescription: tr(
+              locale,
+              `超出「${activeSpread.nameZh}」主牌阵的补充指示牌`,
+              `Clarifier card beyond the "${activeSpread.nameZh}" main spread`,
+              `「${activeSpread.nameZh}」のメイン配置に加える補足カード`
+            ),
             isExtraCard: true,
           },
         ];
@@ -357,18 +457,31 @@ export function AssistReadingPanel({
         {
           entry,
           card,
+          localizedCard,
+          displayName,
+          secondaryName,
           index,
           displaySlotLabel: customLabel
             ? `${index + 1}. ${customLabel}`
-            : `第 ${index + 1} 张`,
+            : tr(locale, `第 ${index + 1} 张`, `Card #${index + 1}`, `${index + 1}枚目`),
           slotDescription: customLabel
-            ? `自定义牌位：${customLabel}`
-            : "实体牌自由排布位置",
+            ? tr(
+                locale,
+                `自定义牌位：${customLabel}`,
+                `Custom slot: ${customLabel}`,
+                `カスタム配置：${customLabel}`
+              )
+            : tr(
+                locale,
+                "实体牌自由排布位置",
+                "Free physical layout position",
+                "実物カード自由配置ポジション"
+              ),
           isExtraCard: false,
         },
       ];
     });
-  }, [activeSpread, selectedCards]);
+  }, [activeSpread, locale, selectedCards]);
 
   const remainingSlots = useMemo(() => {
     if (!activeSpread || resolvedCards.length >= activeSpread.cardCount) {
@@ -405,32 +518,38 @@ export function AssistReadingPanel({
     return resolvedCards.map((item) => ({
       slotLabel: item.displaySlotLabel,
       slotDescription: item.slotDescription,
-      nameZh: item.card.nameZh,
+      nameZh: item.localizedCard.nameZh,
       nameEn: item.card.nameEn,
       reversed: item.entry.reversed,
       keywords: item.entry.reversed
-        ? item.card.keywordsReversed
-        : item.card.keywordsUpright,
+        ? item.localizedCard.keywordsReversed
+        : item.localizedCard.keywordsUpright,
       meaning: item.entry.reversed
-        ? item.card.meaningReversed
-        : item.card.meaningUpright,
+        ? item.localizedCard.meaningReversed
+        : item.localizedCard.meaningUpright,
     }));
   }, [resolvedCards]);
 
-  const spreadDisplayName = `实体牌辅助 · ${
-    activeSpread ? activeSpread.nameZh : "自由排布"
-  }`;
+  const spreadDisplayName = tr(
+    locale,
+    `实体牌辅助 · ${activeSpread ? activeSpread.nameZh : "自由排布"}`,
+    `Physical Assist · ${activeSpread ? activeSpread.nameZh : "Free Layout"}`,
+    `実物カード補助・${activeSpread ? activeSpread.nameZh : "フリー配置"}`
+  );
 
   const effectiveQuestion = useMemo(() => {
     const trimmed = question.trim();
     if (trimmed) return trimmed;
-    return `关于「${activeCategory.nameZh}」的${
-      activeSpread ? activeSpread.nameZh : "实体牌"
-    }启示`;
-  }, [activeCategory.nameZh, activeSpread, question]);
+    return tr(
+      locale,
+      `关于「${activeCategory.nameZh}」的${activeSpread ? activeSpread.nameZh : "实体牌"}启示`,
+      `${activeSpread ? activeSpread.nameZh : "Physical Tarot"} insight on ${activeCategory.nameZh}`,
+      `「${activeCategory.nameZh}」についての${activeSpread ? activeSpread.nameZh : "実物タロット"}リーディング`
+    );
+  }, [activeCategory.nameZh, activeSpread, locale, question]);
 
   const activeTabMeta =
-    READING_TABS.find((t) => t.id === activeReadingTab) ?? READING_TABS[0];
+    readingTabs.find((t) => t.id === activeReadingTab) ?? readingTabs[0];
 
   const hasLongReferenceList = resolvedCards.length > 5;
   const visibleReferenceCards =
@@ -472,12 +591,17 @@ export function AssistReadingPanel({
                 Physical Spread Organizer
               </p>
               <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)] sm:text-lg">
-                实体牌阵整理台
+                {tr(locale, "实体牌阵整理台", "Physical Spread Organizer", "実物スプレッド整理台")}
               </h2>
               <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
                 {activeSpread
                   ? activeSpread.summary
-                  : "按桌上实体牌摆放顺序录入，可为每张牌自由注明牌位含义并实时翻正/逆、调序。"}
+                  : tr(
+                      locale,
+                      "按桌上实体牌摆放顺序录入，可为每张牌自由注明牌位含义并实时翻正/逆、调序。",
+                      "Log cards in the order laid on your table, add custom slot labels, and flip or reorder anytime.",
+                      "テーブルに並べた順にカードを登録し、各位置の意味メモや正逆反転・並び替えを自在に行えます。"
+                    )}
               </p>
             </div>
           </div>
@@ -494,12 +618,27 @@ export function AssistReadingPanel({
             >
               <span>
                 {activeSpread
-                  ? `已录入 ${resolvedCards.length} / ${activeSpread.cardCount} 张`
-                  : `已录入 ${resolvedCards.length} 张`}
+                  ? tr(
+                      locale,
+                      `已录入 ${resolvedCards.length} / ${activeSpread.cardCount} 张`,
+                      `${resolvedCards.length} / ${activeSpread.cardCount} Logged`,
+                      `${resolvedCards.length} / ${activeSpread.cardCount}枚 登録済`
+                    )
+                  : tr(
+                      locale,
+                      `已录入 ${resolvedCards.length} 张`,
+                      `${resolvedCards.length} Logged`,
+                      `${resolvedCards.length}枚 登録済`
+                    )}
               </span>
               {extraCardCount > 0 ? (
                 <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] leading-none text-amber-200 [[data-light=true]_&]:border-amber-700/35 [[data-light=true]_&]:bg-amber-600/12 [[data-light=true]_&]:text-amber-800">
-                  +{extraCardCount} 补牌
+                  {tr(
+                    locale,
+                    `+${extraCardCount} 补牌`,
+                    `+${extraCardCount} Bonus`,
+                    `+${extraCardCount} 補足`
+                  )}
                 </span>
               ) : null}
             </span>
@@ -511,8 +650,18 @@ export function AssistReadingPanel({
               onClick={onSaveReading}
               title={
                 savedRecordId
-                  ? "已存入历史记录，点击同步当前改动"
-                  : "将本次实体牌阵保存到占卜记录"
+                  ? tr(
+                      locale,
+                      "已存入历史记录，点击同步当前改动",
+                      "Saved to history — tap to sync changes",
+                      "履歴に保存済み・タップで変更を同期"
+                    )
+                  : tr(
+                      locale,
+                      "将本次实体牌阵保存到占卜记录",
+                      "Save this physical spread to reading history",
+                      "この実物スプレッドを履歴に保存"
+                    )
               }
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
                 savedRecordId
@@ -523,12 +672,12 @@ export function AssistReadingPanel({
               {savedRecordId ? (
                 <>
                   <BookmarkCheck className="h-3.5 w-3.5" />
-                  <span>已同步记录 ✓</span>
+                  <span>{tr(locale, "已同步记录 ✓", "Saved ✓", "保存済み ✓")}</span>
                 </>
               ) : (
                 <>
                   <BookmarkPlus className="h-3.5 w-3.5" />
-                  <span>保存至记录</span>
+                  <span>{tr(locale, "保存至记录", "Save Reading", "履歴に保存")}</span>
                 </>
               )}
             </button>
@@ -541,7 +690,7 @@ export function AssistReadingPanel({
               className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-rose-400/50 hover:bg-rose-500/12 hover:text-rose-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 [[data-light=true]_&]:hover:border-rose-700/40 [[data-light=true]_&]:hover:text-rose-700"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>清空全部</span>
+              <span>{tr(locale, "清空全部", "Clear All", "すべてクリア")}</span>
             </button>
           </div>
         </div>
@@ -550,7 +699,12 @@ export function AssistReadingPanel({
         <div className="relative mt-4">
           <div
             role="tablist"
-            aria-label="选择牌阵预设"
+            aria-label={tr(
+              locale,
+              "选择牌阵预设",
+              "Select spread preset",
+              "スプレッドプリセットを選択"
+            )}
             className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
           >
             {/* Free Mode Pill */}
@@ -569,18 +723,18 @@ export function AssistReadingPanel({
               }`}
             >
               <Sparkles className="h-3 w-3" />
-              <span>自由选牌</span>
+              <span>{tr(locale, "自由选牌", "Free Layout", "フリー配置")}</span>
               <span
                 className={`text-[10px] ${
                   spreadId === "free" ? "opacity-85" : "text-[var(--text-muted)]"
                 }`}
               >
-                · 不限张数
+                {tr(locale, "· 不限张数", "· Any count", "・枚数自由")}
               </span>
             </button>
 
             {/* All 6 Preset Spreads */}
-            {SPREADS.map((spread) => {
+            {localizedSpreads.map((spread) => {
               const isSelected = spreadId === spread.id;
               const isRecommended = spread.recommendedFor.includes(categoryId);
 
@@ -604,13 +758,24 @@ export function AssistReadingPanel({
                     <span
                       aria-hidden="true"
                       className="text-[10px] text-[var(--accent)]"
-                      title="契合当前占卜领域"
+                      title={tr(
+                        locale,
+                        "契合当前占卜领域",
+                        "Recommended for current topic",
+                        "現在のテーマにおすすめ"
+                      )}
                     >
                       ✦
                     </span>
                   ) : null}
                   <span>
-                    {spread.nameZh} · {spread.cardCount}张
+                    {spread.nameZh} ·{" "}
+                    {tr(
+                      locale,
+                      `${spread.cardCount}张`,
+                      `${spread.cardCount}`,
+                      `${spread.cardCount}枚`
+                    )}
                   </span>
                 </button>
               );
@@ -649,14 +814,34 @@ export function AssistReadingPanel({
 
               <h3 className="font-display mt-3 text-base font-semibold text-[var(--text-primary)]">
                 {activeSpread
-                  ? `「${activeSpread.nameZh}」牌位已就绪`
-                  : "自由实体牌工作台已就绪"}
+                  ? tr(
+                      locale,
+                      `「${activeSpread.nameZh}」牌位已就绪`,
+                      `"${activeSpread.nameZh}" Spread Ready`,
+                      `「${activeSpread.nameZh}」の配置準備完了`
+                    )
+                  : tr(
+                      locale,
+                      "自由实体牌工作台已就绪",
+                      "Free Physical Desk Ready",
+                      "フリー実物カード台 準備完了"
+                    )}
               </h3>
 
               <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-[var(--text-secondary)]">
                 {activeSpread
-                  ? `请按桌面上抽出的顺序，从牌库选入对应的 ${activeSpread.cardCount} 张实体牌，系统将自动填入上方牌阵并生成离线速查与 AI 综合解读。`
-                  : "不限张数与牌阵形态。将你用实体塔罗抽出的牌依次选入后，可自由填写每个位置的含义（如过去 / 现状 / 对方想法 / 障碍）并开启深度解读。"}
+                  ? tr(
+                      locale,
+                      `请按桌面上抽出的顺序，从牌库选入对应的 ${activeSpread.cardCount} 张实体牌，系统将自动填入上方牌阵并生成离线速查与 AI 综合解读。`,
+                      `Pick the ${activeSpread.cardCount} physical cards you drew in order to fill the spread above and unlock offline meanings and AI synthesis.`,
+                      `テーブルで引いた順に${activeSpread.cardCount}枚のカードをデッキから選んでください。上の配置図に自動で入り、オフライン解説とAI総合鑑定が利用できます。`
+                    )
+                  : tr(
+                      locale,
+                      "不限张数与牌阵形态。将你用实体塔罗抽出的牌依次选入后，可自由填写每个位置的含义（如过去 / 现状 / 对方想法 / 障碍）并开启深度解读。",
+                      "No fixed card count or layout. Pick the cards you drew from your physical deck, label each position freely (e.g. Past / Present / Obstacle), and start your reading.",
+                      "枚数や配置にとらわれず自由に使えます。引いたカードを順に選んだあと、各位置の意味（過去・現状・相手の気持ち・障害など）を自由にメモして鑑定を始めましょう。"
+                    )}
               </p>
 
               {onBackToPicker ? (
@@ -670,7 +855,14 @@ export function AssistReadingPanel({
                     className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent)] px-5 py-2.5 text-xs font-semibold tracking-wide text-[var(--accent-contrast)] shadow-[0_6px_22px_var(--cloth-glow)] transition hover:brightness-110 active:scale-95"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>去牌库选入你抽到的实体牌</span>
+                    <span>
+                      {tr(
+                        locale,
+                        "去牌库选入你抽到的实体牌",
+                        "Pick Drawn Cards from Deck",
+                        "引いたカードをデッキから選ぶ"
+                      )}
+                    </span>
                   </button>
                 </div>
               ) : null}
@@ -681,8 +873,17 @@ export function AssistReadingPanel({
               <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
                 <AnimatePresence initial={false}>
                   {resolvedCards.map((item) => {
-                    const { entry, card, index, displaySlotLabel, slotDescription, isExtraCard } =
-                      item;
+                    const {
+                      entry,
+                      card,
+                      localizedCard,
+                      displayName,
+                      secondaryName,
+                      index,
+                      displaySlotLabel,
+                      slotDescription,
+                      isExtraCard,
+                    } = item;
                     const isFirst = index === 0;
                     const isLast = index === resolvedCards.length - 1;
                     const isFocused = focusedCardUid === entry.uid;
@@ -708,6 +909,8 @@ export function AssistReadingPanel({
                           <AssistCardThumb
                             key={`${deck.id}-${card.slug}`}
                             card={card}
+                            displayName={displayName}
+                            locale={locale}
                             deck={deck}
                             reversed={entry.reversed}
                             onClick={() => {
@@ -750,8 +953,18 @@ export function AssistReadingPanel({
                                   onChange={(e) =>
                                     onRenameSlot(entry.uid, e.target.value)
                                   }
-                                  placeholder={`第 ${index + 1} 张 · 可输入牌位含义`}
-                                  aria-label={`自定义第 ${index + 1} 张牌位含义`}
+                                  placeholder={tr(
+                                    locale,
+                                    `第 ${index + 1} 张 · 可输入牌位含义`,
+                                    `Card #${index + 1} · Custom slot meaning`,
+                                    `${index + 1}枚目・位置の意味を入力`
+                                  )}
+                                  aria-label={tr(
+                                    locale,
+                                    `自定义第 ${index + 1} 张牌位含义`,
+                                    `Custom meaning for card #${index + 1}`,
+                                    `${index + 1}枚目の位置の意味を編集`
+                                  )}
                                   className="w-full min-w-0 bg-transparent text-[11px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/75 focus:outline-none"
                                 />
                                 <PencilLine
@@ -761,7 +974,7 @@ export function AssistReadingPanel({
                               </div>
                             )}
 
-                            {/* Chinese & English Name + Orientation Badge */}
+                            {/* Card Name + Orientation Badge */}
                             <div className="pt-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <h3 className="font-display text-base leading-tight font-semibold text-[var(--text-primary)]">
@@ -770,7 +983,7 @@ export function AssistReadingPanel({
                                       {card.romanNumeral}
                                     </span>
                                   ) : null}
-                                  {card.nameZh}
+                                  {displayName}
                                 </h3>
                                 <span
                                   className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
@@ -779,11 +992,19 @@ export function AssistReadingPanel({
                                       : "border-emerald-400/40 bg-emerald-500/12 text-emerald-300 [[data-light=true]_&]:border-emerald-700/35 [[data-light=true]_&]:bg-emerald-600/12 [[data-light=true]_&]:text-emerald-800"
                                   }`}
                                 >
-                                  {entry.reversed ? "逆位" : "正位"}
+                                  {entry.reversed
+                                    ? tr(locale, "逆位", "Reversed", "逆位置")
+                                    : tr(locale, "正位", "Upright", "正位置")}
                                 </span>
                               </div>
                               <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-                                {card.nameEn} · {card.element}元素
+                                {secondaryName} ·{" "}
+                                {tr(
+                                  locale,
+                                  `${localizedCard.element}元素`,
+                                  localizedCard.element,
+                                  `${localizedCard.element}の元素`
+                                )}
                               </p>
                             </div>
                           </div>
@@ -797,15 +1018,20 @@ export function AssistReadingPanel({
                               type="button"
                               onClick={() => onToggleReversed(entry.uid)}
                               title={
-                                entry.reversed ? "切换为正位" : "切换为逆位"
+                                entry.reversed
+                                  ? tr(locale, "切换为正位", "Flip to Upright", "正位置に切替")
+                                  : tr(locale, "切换为逆位", "Flip to Reversed", "逆位置に切替")
                               }
-                              aria-label={`将 ${card.nameZh} 翻转为${
-                                entry.reversed ? "正位" : "逆位"
-                              }`}
+                              aria-label={tr(
+                                locale,
+                                `将 ${displayName} 翻转为${entry.reversed ? "正位" : "逆位"}`,
+                                `Flip ${displayName} to ${entry.reversed ? "Upright" : "Reversed"}`,
+                                `${displayName}を${entry.reversed ? "正位置" : "逆位置"}に反転`
+                              )}
                               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/55 px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] active:scale-95"
                             >
                               <RotateCw className="h-3 w-3" />
-                              <span>翻正/逆</span>
+                              <span>{tr(locale, "翻正/逆", "Flip", "正逆反転")}</span>
                             </button>
 
                             {/* Move Left / Right */}
@@ -817,8 +1043,13 @@ export function AssistReadingPanel({
                                   soundEngine.playHoverTick(soundEnabled);
                                   onMoveCard(entry.uid, -1);
                                 }}
-                                title="左移一位"
-                                aria-label={`将 ${card.nameZh} 左移一位`}
+                                title={tr(locale, "左移一位", "Move earlier", "前へ移動")}
+                                aria-label={tr(
+                                  locale,
+                                  `将 ${displayName} 左移一位`,
+                                  `Move ${displayName} earlier`,
+                                  `${displayName}を1つ前へ移動`
+                                )}
                                 className="inline-flex h-6 w-6 items-center justify-center text-[var(--text-secondary)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-30"
                               >
                                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -834,8 +1065,13 @@ export function AssistReadingPanel({
                                   soundEngine.playHoverTick(soundEnabled);
                                   onMoveCard(entry.uid, 1);
                                 }}
-                                title="右移一位"
-                                aria-label={`将 ${card.nameZh} 右移一位`}
+                                title={tr(locale, "右移一位", "Move later", "後ろへ移動")}
+                                aria-label={tr(
+                                  locale,
+                                  `将 ${displayName} 右移一位`,
+                                  `Move ${displayName} later`,
+                                  `${displayName}を1つ後ろへ移動`
+                                )}
                                 className="inline-flex h-6 w-6 items-center justify-center text-[var(--text-secondary)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-30"
                               >
                                 <ChevronRight className="h-3.5 w-3.5" />
@@ -856,12 +1092,17 @@ export function AssistReadingPanel({
                                   displaySlotLabel
                                 );
                               }}
-                              title="基础牌义速查"
-                              aria-label={`速查 ${card.nameZh} 基础牌义`}
+                              title={tr(locale, "基础牌义速查", "Quick meaning lookup", "基本解説を見る")}
+                              aria-label={tr(
+                                locale,
+                                `速查 ${displayName} 基础牌义`,
+                                `Quick lookup meaning for ${displayName}`,
+                                `${displayName}の基本解説を見る`
+                              )}
                               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/55 px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] active:scale-95"
                             >
                               <BookOpen className="h-3 w-3" />
-                              <span>速查</span>
+                              <span>{tr(locale, "速查", "Lookup", "辞典")}</span>
                             </button>
 
                             {/* 360° 3D Inspect */}
@@ -871,8 +1112,13 @@ export function AssistReadingPanel({
                                 soundEngine.playHoverTick(soundEnabled);
                                 onInspect3D(card, entry.reversed);
                               }}
-                              title="360° 立体赏析卡面"
-                              aria-label={`360° 赏析 ${card.nameZh}`}
+                              title={tr(locale, "360° 立体赏析卡面", "Inspect card in 360° 3D", "360°立体カード鑑賞")}
+                              aria-label={tr(
+                                locale,
+                                `360° 赏析 ${displayName}`,
+                                `Inspect ${displayName} in 360°`,
+                                `${displayName}を360°鑑賞`
+                              )}
                               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/55 px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-strong)] active:scale-95"
                             >
                               <Orbit className="h-3 w-3" />
@@ -886,8 +1132,13 @@ export function AssistReadingPanel({
                                 soundEngine.playHoverTick(soundEnabled);
                                 onRemoveCard(entry.uid);
                               }}
-                              title="移除此牌"
-                              aria-label={`移除 ${card.nameZh}`}
+                              title={tr(locale, "移除此牌", "Remove card", "カードを削除")}
+                              aria-label={tr(
+                                locale,
+                                `移除 ${displayName}`,
+                                `Remove ${displayName}`,
+                                `${displayName}を削除`
+                              )}
                               className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/55 text-[var(--text-muted)] transition hover:border-rose-400/50 hover:bg-rose-500/14 hover:text-rose-300 active:scale-95 [[data-light=true]_&]:hover:border-rose-700/40 [[data-light=true]_&]:hover:text-rose-700"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -905,7 +1156,7 @@ export function AssistReadingPanel({
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-[var(--border-accent)]/50 bg-[var(--bg-base)]/35 px-3.5 py-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium text-[var(--accent-strong)]">
-                      待录入牌位：
+                      {tr(locale, "待录入牌位：", "Remaining slots:", "未登録のスロット：")}
                     </span>
                     {remainingSlots.slice(0, 4).map((slot) => (
                       <span
@@ -917,7 +1168,12 @@ export function AssistReadingPanel({
                     ))}
                     {remainingSlots.length > 4 ? (
                       <span className="text-[11px] text-[var(--text-muted)]">
-                        等共 {remainingSlots.length} 位
+                        {tr(
+                          locale,
+                          `等共 ${remainingSlots.length} 位`,
+                          `+${remainingSlots.length - 4} more`,
+                          `ほか全${remainingSlots.length}枠`
+                        )}
                       </span>
                     ) : null}
                   </div>
@@ -931,7 +1187,7 @@ export function AssistReadingPanel({
                       className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
                     >
                       <Plus className="h-3 w-3" />
-                      继续选牌
+                      {tr(locale, "继续选牌", "Pick More", "カードを追加")}
                     </button>
                   ) : null}
                 </div>
@@ -942,7 +1198,7 @@ export function AssistReadingPanel({
       </section>
 
       {/* =====================================================================
-          SECTION B — Offline Multi-Card Basic Reference (多牌基础牌义速查总览)
+          SECTION B — Offline Multi-Card Basic Reference
          ===================================================================== */}
       {resolvedCards.length > 0 ? (
         <section className="uranai-glass gold-shimmer-border relative overflow-hidden rounded-3xl p-4 sm:p-5">
@@ -957,10 +1213,20 @@ export function AssistReadingPanel({
                   Offline Multi-Card Reference
                 </p>
                 <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)] sm:text-lg">
-                  多牌基础牌义速查总览
+                  {tr(
+                    locale,
+                    "多牌基础牌义速查总览",
+                    "Multi-Card Meaning Reference",
+                    "複数カード基本解説一覧"
+                  )}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  离线即时查阅已录入 {resolvedCards.length} 张实体牌的 5 维传统牌义与关键词
+                  {tr(
+                    locale,
+                    `离线即时查阅已录入 ${resolvedCards.length} 张实体牌的 5 维传统牌义与关键词`,
+                    `Instant offline 5-dimension meanings & keywords for all ${resolvedCards.length} logged cards.`,
+                    `登録した${resolvedCards.length}枚のカードの5次元タロット解説とキーワードをオフラインで即確認。`
+                  )}
                 </p>
               </div>
             </div>
@@ -977,12 +1243,19 @@ export function AssistReadingPanel({
               {referenceExpanded ? (
                 <>
                   <ChevronUp className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span>折叠速查</span>
+                  <span>{tr(locale, "折叠速查", "Collapse", "折りたたむ")}</span>
                 </>
               ) : (
                 <>
                   <ChevronDown className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span>展开速查（{resolvedCards.length} 张）</span>
+                  <span>
+                    {tr(
+                      locale,
+                      `展开速查（${resolvedCards.length} 张）`,
+                      `Expand (${resolvedCards.length})`,
+                      `展開（${resolvedCards.length}枚）`
+                    )}
+                  </span>
                 </>
               )}
             </button>
@@ -992,15 +1265,20 @@ export function AssistReadingPanel({
           {resolvedCards.length >= 2 ? (
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-base)]/40 px-3 py-2 text-[11px] text-[var(--text-secondary)]">
               <span className="font-medium text-[var(--accent-strong)]">
-                ✦ 牌阵气象
+                {tr(locale, "✦ 牌阵气象", "✦ Spread Balance", "✦ スプレッド傾向")}
               </span>
               <span className="text-[var(--text-muted)]">·</span>
               <span className="tabular-nums">
-                正位 {spreadStats.uprightCount} / 逆位 {spreadStats.reversedCount}
+                {tr(
+                  locale,
+                  `正位 ${spreadStats.uprightCount} / 逆位 ${spreadStats.reversedCount}`,
+                  `Upright ${spreadStats.uprightCount} / Reversed ${spreadStats.reversedCount}`,
+                  `正位置 ${spreadStats.uprightCount} / 逆位置 ${spreadStats.reversedCount}`
+                )}
               </span>
               <span className="text-[var(--text-muted)]">·</span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {ELEMENT_ORDER.map((el) => {
+                {ELEMENT_KEYS.map((el) => {
                   const count = spreadStats.elementCounts[el] ?? 0;
                   return (
                     <span
@@ -1011,7 +1289,7 @@ export function AssistReadingPanel({
                           : "border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)] opacity-60"
                       }`}
                     >
-                      {el} {count}
+                      {getElementLabel(el, locale)} {count}
                     </span>
                   );
                 })}
@@ -1041,7 +1319,7 @@ export function AssistReadingPanel({
                     {item.displaySlotLabel}
                   </span>
                   <span className="font-medium text-[var(--text-primary)]">
-                    {item.card.nameZh}
+                    {item.displayName}
                   </span>
                   <span
                     className={`text-[10px] font-semibold ${
@@ -1050,7 +1328,9 @@ export function AssistReadingPanel({
                         : "text-emerald-300 [[data-light=true]_&]:text-emerald-800"
                     }`}
                   >
-                    {item.entry.reversed ? "逆" : "正"}
+                    {item.entry.reversed
+                      ? tr(locale, "逆", "Rev", "逆")
+                      : tr(locale, "正", "Up", "正")}
                   </span>
                 </button>
               ))}
@@ -1060,10 +1340,15 @@ export function AssistReadingPanel({
               {/* 5-Dimension Switcher Pills */}
               <div
                 role="tablist"
-                aria-label="切换牌义解读维度"
+                aria-label={tr(
+                  locale,
+                  "切换牌义解读维度",
+                  "Switch meaning dimension",
+                  "解説のカテゴリを切替"
+                )}
                 className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1"
               >
-                {READING_TABS.map(({ id, label, Icon }) => {
+                {readingTabs.map(({ id, label, Icon }) => {
                   const isActive = activeReadingTab === id;
                   return (
                     <button
@@ -1091,13 +1376,20 @@ export function AssistReadingPanel({
               {/* Structured Reference Reading Cards */}
               <div className="grid grid-cols-1 gap-3 @3xl:grid-cols-2">
                 {visibleReferenceCards.map((item) => {
-                  const { entry, card, displaySlotLabel } = item;
+                  const {
+                    entry,
+                    card,
+                    localizedCard,
+                    displayName,
+                    secondaryName,
+                    displaySlotLabel,
+                  } = item;
                   const isRev = entry.reversed;
                   const keywords = isRev
-                    ? card.keywordsReversed
-                    : card.keywordsUpright;
+                    ? localizedCard.keywordsReversed
+                    : localizedCard.keywordsUpright;
                   const dimensionText = getCardDimensionText(
-                    card,
+                    localizedCard,
                     isRev,
                     activeReadingTab
                   );
@@ -1126,10 +1418,10 @@ export function AssistReadingPanel({
                                     {card.romanNumeral}
                                   </span>
                                 ) : null}
-                                {card.nameZh}
+                                {displayName}
                               </h3>
                               <span className="text-xs text-[var(--text-muted)]">
-                                {card.nameEn}
+                                {secondaryName}
                               </span>
                               <span
                                 className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
@@ -1138,7 +1430,9 @@ export function AssistReadingPanel({
                                     : "border-emerald-400/40 bg-emerald-500/12 text-emerald-300 [[data-light=true]_&]:border-emerald-700/35 [[data-light=true]_&]:bg-emerald-600/12 [[data-light=true]_&]:text-emerald-800"
                                 }`}
                               >
-                                {isRev ? "逆位 · Reversed" : "正位 · Upright"}
+                                {isRev
+                                  ? tr(locale, "逆位 · Reversed", "Reversed", "逆位置 · Reversed")
+                                  : tr(locale, "正位 · Upright", "Upright", "正位置 · Upright")}
                               </span>
                             </div>
                           </div>
@@ -1146,10 +1440,15 @@ export function AssistReadingPanel({
                           {/* Element & Astrology tags */}
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                             <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/50 px-2 py-0.5 text-[var(--text-secondary)]">
-                              {card.element}元素
+                              {tr(
+                                locale,
+                                `${localizedCard.element}元素`,
+                                localizedCard.element,
+                                `${localizedCard.element}の元素`
+                              )}
                             </span>
                             <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)]/50 px-2 py-0.5 text-[var(--text-secondary)]">
-                              {card.astrology}
+                              {localizedCard.astrology}
                             </span>
                           </div>
                         </div>
@@ -1181,7 +1480,12 @@ export function AssistReadingPanel({
                           <blockquote className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)]/45 px-3 py-2.5">
                             <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)] opacity-75" />
                             <p className="font-display text-xs leading-relaxed text-[var(--text-primary)]/90 italic">
-                              「{card.affirmation}」
+                              {tr(
+                                locale,
+                                `「${localizedCard.affirmation}」`,
+                                `“${localizedCard.affirmation}”`,
+                                `「${localizedCard.affirmation}」`
+                              )}
                             </p>
                           </blockquote>
                         ) : null}
@@ -1202,7 +1506,14 @@ export function AssistReadingPanel({
                           }}
                           className="inline-flex items-center gap-1 rounded-full border border-[var(--border-accent)]/75 bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-strong)] transition hover:brightness-110 active:scale-95"
                         >
-                          <span>查看 5 维全览</span>
+                          <span>
+                            {tr(
+                              locale,
+                              "查看 5 维全览",
+                              "Full 5-Dimension View",
+                              "5次元詳細を見る"
+                            )}
+                          </span>
                           <ArrowUpRight className="h-3 w-3" />
                         </button>
                       </div>
@@ -1225,12 +1536,26 @@ export function AssistReadingPanel({
                     {showAllRefCards ? (
                       <>
                         <ChevronUp className="h-3.5 w-3.5" />
-                        <span>收起其余牌义，保持视图清爽</span>
+                        <span>
+                          {tr(
+                            locale,
+                            "收起其余牌义，保持视图清爽",
+                            "Show fewer cards",
+                            "残りの解説を折りたたむ"
+                          )}
+                        </span>
                       </>
                     ) : (
                       <>
                         <ChevronDown className="h-3.5 w-3.5" />
-                        <span>展开其余 {hiddenReferenceCount} 张牌义速查</span>
+                        <span>
+                          {tr(
+                            locale,
+                            `展开其余 ${hiddenReferenceCount} 张牌义速查`,
+                            `Show ${hiddenReferenceCount} more cards`,
+                            `残り${hiddenReferenceCount}枚の解説を表示`
+                          )}
+                        </span>
                       </>
                     )}
                   </button>
@@ -1253,7 +1578,12 @@ export function AssistReadingPanel({
                 Physical Reading Context
               </p>
               <h2 className="font-display text-base font-semibold tracking-wide text-[var(--text-primary)] sm:text-lg">
-                实体牌提问语境
+                {tr(
+                  locale,
+                  "实体牌提问语境",
+                  "Reading Context & Question",
+                  "質問とリーディングのテーマ"
+                )}
               </h2>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent-strong)]">
@@ -1264,7 +1594,7 @@ export function AssistReadingPanel({
 
           {/* 6 Category Quick-Select Pills */}
           <div className="mt-3.5 flex flex-wrap gap-2">
-            {READING_CATEGORIES.map((cat) => {
+            {localizedCategories.map((cat) => {
               const isSelected = cat.id === categoryId;
               return (
                 <button
@@ -1294,7 +1624,12 @@ export function AssistReadingPanel({
                 htmlFor="assist-reading-question"
                 className="text-xs font-semibold text-[var(--text-primary)]"
               >
-                写下你本次抽牌时的核心问题（可选）
+                {tr(
+                  locale,
+                  "写下你本次抽牌时的核心问题（可选）",
+                  "Write the core question behind your draw (optional)",
+                  "今回の占いで問いかけた質問（任意）"
+                )}
               </label>
               <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
                 {question.length} / 240
@@ -1308,7 +1643,12 @@ export function AssistReadingPanel({
                 maxLength={240}
                 value={question}
                 onChange={(e) => onQuestionChange(e.target.value)}
-                placeholder={`例如：${activeCategory.sampleQuestions[0]}`}
+                placeholder={tr(
+                  locale,
+                  `例如：${activeCategory.sampleQuestions[0]}`,
+                  `e.g. ${activeCategory.sampleQuestions[0]}`,
+                  `例：${activeCategory.sampleQuestions[0]}`
+                )}
                 className="w-full resize-none rounded-2xl border border-[var(--border-accent)]/70 bg-[var(--bg-base)]/60 py-3 pr-9 pl-3.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/80 shadow-inner focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]/40 focus:outline-none"
               />
               {question.trim() ? (
@@ -1318,7 +1658,7 @@ export function AssistReadingPanel({
                     soundEngine.playHoverTick(soundEnabled);
                     onQuestionChange("");
                   }}
-                  aria-label="清空问题"
+                  aria-label={tr(locale, "清空问题", "Clear question", "質問をクリア")}
                   className="absolute top-2.5 right-2.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -1330,7 +1670,12 @@ export function AssistReadingPanel({
           {/* Sample Questions Quick-Fill Pills */}
           <div className="mt-3 space-y-1.5">
             <p className="text-[11px] font-medium text-[var(--text-muted)]">
-              ✦ 灵感提问（轻触一键填入）
+              {tr(
+                locale,
+                "✦ 灵感提问（轻触一键填入）",
+                "✦ Inspiration Prompts (tap to fill)",
+                "✦ 質問のヒント（タップで入力）"
+              )}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {activeCategory.sampleQuestions.map((sample) => {
@@ -1367,7 +1712,12 @@ export function AssistReadingPanel({
           initialInterpretation={aiInterpretation}
           customAi={aiConfig}
           disabled={resolvedCards.length === 0}
-          disabledHint="请先从牌库中选入至少 1 张你用实体牌抽出的塔罗牌，再开启 AI 综合解读。"
+          disabledHint={tr(
+            locale,
+            "请先从牌库中选入至少 1 张你用实体牌抽出的塔罗牌，再开启 AI 综合解读。",
+            "Select at least 1 card from your physical draw above to unlock a unified AI reading.",
+            "まずは引いた実物カードを1枚以上選択してから、AI総合鑑定を開始してください。"
+          )}
           onInterpretationComplete={onAiComplete}
         />
       </div>
