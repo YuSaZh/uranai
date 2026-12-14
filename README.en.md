@@ -23,6 +23,7 @@
   <img src="https://img.shields.io/badge/i18n-ZH_·_EN_·_JA-e0a4ff?style=flat-square&labelColor=181628" alt="Trilingual ZH / EN / JA" />
   <img src="https://img.shields.io/badge/Docker-Standalone-2496ed?style=flat-square&logo=docker&logoColor=white&labelColor=181628" alt="Docker Ready" />
   <img src="https://img.shields.io/badge/PWA-Mobile_First-3db88c?style=flat-square&labelColor=181628" alt="PWA Ready" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-e11d48?style=flat-square&labelColor=181628" alt="License: CC BY-NC-SA 4.0 (Non-Commercial)" /></a>
 </p>
 
 <p>
@@ -319,10 +320,11 @@ Contributions from both **human developers and AI coding agents** are warmly wel
 
 ---
 
-## 📜 Artwork Attribution
+## 📜 License & Artwork Attribution
 
+- **License**: This project (source code and original artwork) is licensed under **[CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International)](./LICENSE)**. You are free to use, study, self-host, and share adaptations for personal and non-commercial purposes with attribution under the same license; **commercial use is strictly prohibited**.
 - **Rider–Waite–Smith (1909)** card illustrations are in the **Public Domain**.
-- **Mucha Hamster Tarot** 78-card artworks and custom double-hamster card back are original visual assets created for this project.
+- **Mucha Hamster Tarot** 78-card artworks and custom double-hamster card back are original visual assets created for this project and covered by the same non-commercial license above.
 
 <div align="center">
   <br />
