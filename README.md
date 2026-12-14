@@ -48,7 +48,7 @@
 ## 🎬 交互动画演示
 
 <div align="center">
-  <img src="./docs/images/demo-table-shuffle.gif" alt="桌面洗牌模式动画演示：交错洗牌、78 张桌布揉洗、丝带摊牌与牌阵翻牌" width="100%" />
+  <img src="./docs/images/demo-table-shuffle.webp" alt="桌面洗牌模式动画演示：交错洗牌、78 张桌布揉洗、丝带摊牌与牌阵翻牌" width="100%" />
   <br />
   <strong>桌面洗牌模式（<code>/table</code>）</strong>
   <br />
@@ -60,14 +60,14 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/images/demo-daily-draw.gif" alt="每日抽卡动画演示：悬浮追光、3D 翻牌与今日启示" width="100%" />
+      <img src="./docs/images/demo-daily-draw.webp" alt="每日抽卡动画演示：悬浮追光、3D 翻牌与今日启示" width="100%" />
       <br />
       <strong>每日神谕抽卡（<code>/</code>）</strong>
       <br />
       <sub>悬浮 3D 追光感应 · 轻触翻牌显化 · 实时鎏金高光与今日能量启示</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/images/demo-card-inspector.gif" alt="卡牌 360° 检视动画演示：自由旋转、镀金立体切边与多维牌义" width="100%" />
+      <img src="./docs/images/demo-card-inspector.webp" alt="卡牌 360° 检视动画演示：自由旋转、镀金立体切边与多维牌义" width="100%" />
       <br />
       <strong>360° 卡牌检视赏析</strong>
       <br />

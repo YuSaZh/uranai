@@ -48,7 +48,7 @@
 ## 🎬 インタラクティブ・デモ
 
 <div align="center">
-  <img src="./docs/images/demo-table-shuffle-ja.gif" alt="テーブルトップ・シャッフルデモ：リフル、全 78 枚ウォッシュ、リボンスプレッドと一括反転" width="100%" />
+  <img src="./docs/images/demo-table-shuffle-ja.webp" alt="テーブルトップ・シャッフルデモ：リフル、全 78 枚ウォッシュ、リボンスプレッドと一括反転" width="100%" />
   <br />
   <strong>テーブルトップ・シャッフルモード（<code>/table</code>）</strong>
   <br />
@@ -60,14 +60,14 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/images/demo-daily-draw-ja.gif" alt="デイリードロー動作デモ：スペキュラ光沢、3D フリップと今日のメッセージ" width="100%" />
+      <img src="./docs/images/demo-daily-draw-ja.webp" alt="デイリードロー動作デモ：スペキュラ光沢、3D フリップと今日のメッセージ" width="100%" />
       <br />
       <strong>今日の 1 枚ドロー（<code>/</code>）</strong>
       <br />
       <sub>浮遊 3D 光沢インタラクション · タップ反転演出 · リアルタイム箔押しハイライト＆今日の啓示</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/images/demo-card-inspector-ja.gif" alt="360° カード鑑賞デモ：自由回転、350gsm 金縁エッジと領域別解説切替" width="100%" />
+      <img src="./docs/images/demo-card-inspector-ja.webp" alt="360° カード鑑賞デモ：自由回転、350gsm 金縁エッジと領域別解説切替" width="100%" />
       <br />
       <strong>360° カード鑑賞ビューアー</strong>
       <br />

@@ -48,7 +48,7 @@
 ## 🎬 Interactive Demos
 
 <div align="center">
-  <img src="./docs/images/demo-table-shuffle-en.gif" alt="Virtual Tabletop Shuffle Demo: Riffle, 78-Card Wash, Silk Ribbon & Spread Reveal" width="100%" />
+  <img src="./docs/images/demo-table-shuffle-en.webp" alt="Virtual Tabletop Shuffle Demo: Riffle, 78-Card Wash, Silk Ribbon & Spread Reveal" width="100%" />
   <br />
   <strong>Virtual Tabletop Shuffle Mode (<code>/table</code>)</strong>
   <br />
@@ -60,14 +60,14 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/images/demo-daily-draw-en.gif" alt="Daily Card Draw Demo: Specular Sheen, 3D Flip & Oracle Insight" width="100%" />
+      <img src="./docs/images/demo-daily-draw-en.webp" alt="Daily Card Draw Demo: Specular Sheen, 3D Flip & Oracle Insight" width="100%" />
       <br />
       <strong>Daily Oracle Draw (<code>/</code>)</strong>
       <br />
       <sub>Floating 3D specular sheen · Tactile flip reveal · Dynamic gold foil tilt &amp; daily guidance</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/images/demo-card-inspector-en.gif" alt="360° Card Inspector Demo: Free-Orbit Spin, Gilded Slab Edge & Multi-Domain Reading" width="100%" />
+      <img src="./docs/images/demo-card-inspector-en.webp" alt="360° Card Inspector Demo: Free-Orbit Spin, Gilded Slab Edge & Multi-Domain Reading" width="100%" />
       <br />
       <strong>360° Free-Orbit Card Inspector</strong>
       <br />
