@@ -327,4 +327,6 @@ uranai/
 <div align="center">
   <br />
   <sub>✦ 星の導きと直感があなたの歩みを照らしますように · Crafted with ✨ for Tarot lovers ✦</sub>
+  <br />
+  <sub><a href="https://linux.do/">LINUX DO</a> コミュニティに感謝いたします</sub>
 </div>

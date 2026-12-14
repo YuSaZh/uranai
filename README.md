@@ -327,4 +327,6 @@ uranai/
 <div align="center">
   <br />
   <sub>✦ 愿星穹与直觉照亮你的每一次抉择 · Made with ✨ for Tarot lovers ✦</sub>
+  <br />
+  <sub>感谢 <a href="https://linux.do/">LINUX DO</a> 社区</sub>
 </div>

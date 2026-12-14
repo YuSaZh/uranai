@@ -327,4 +327,6 @@ Contributions from both **human developers and AI coding agents** are warmly wel
 <div align="center">
   <br />
   <sub>✦ May starlight and intuition illuminate every turning point · Crafted with ✨ for Tarot enthusiasts ✦</sub>
+  <br />
+  <sub>Thanks to the <a href="https://linux.do/">LINUX DO</a> community</sub>
 </div>

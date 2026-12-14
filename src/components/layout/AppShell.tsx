@@ -25,7 +25,7 @@ import { ClothStage } from "@/components/tarot/ClothStage";
 import { ClothDetailControls } from "@/components/settings/ClothDetailControls";
 import { CustomStudioModal, type CustomStudioTab } from "@/components/custom/CustomStudioModal";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
-import { withBasePath } from "@/lib/base-path";
+import { BASE_PATH, withBasePath } from "@/lib/base-path";
 import { localizeDeck, localizeTheme, tr, type Locale } from "@/lib/i18n";
 import { soundEngine } from "@/lib/sound";
 import type { BuiltInThemeId } from "@/types/tarot";
@@ -47,7 +47,14 @@ const SHORT_CLOTH_LABELS: Record<BuiltInThemeId, Record<Locale, string>> = {
 type QuickSheetMode = "cloth" | "deck" | null;
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname() || "/";
+  const pathname = useMemo(() => {
+    let p = rawPathname;
+    if (BASE_PATH && (p === BASE_PATH || p.startsWith(`${BASE_PATH}/`))) {
+      p = p.slice(BASE_PATH.length) || "/";
+    }
+    return p.length > 1 ? p.replace(/\/+$/, "") : p;
+  }, [rawPathname]);
   const {
     locale,
     theme,
@@ -63,7 +70,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [clothTab, setClothTab] = useState<"theme" | "detail">("theme");
   const [studioTab, setStudioTab] = useState<CustomStudioTab | null>(null);
 
-  const isTableMode = pathname === "/table";
+  const isTableMode = pathname === "/table" || pathname.startsWith("/table/");
   const isAssistMode = pathname === "/assist" || pathname.startsWith("/assist/");
 
   useEffect(() => {
